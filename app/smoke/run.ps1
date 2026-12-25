@@ -90,6 +90,8 @@ function Open-Share {
     [Native]::SetCursorPos(500, 45) | Out-Null
     Start-Sleep 1
     [Native]::SetCursorPos(500, 35) | Out-Null
+    Start-Sleep 2
+    [Native]::SetCursorPos(501, 36) | Out-Null
     Start-Sleep 1
     Invoke-Click 896 58
     Start-Sleep 4

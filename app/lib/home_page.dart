@@ -307,6 +307,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   height: 8,
                   child: MouseRegion(
                     onEnter: (_) => setState(() => _bar = true),
+                    onHover: (_) {
+                      if (!_bar) setState(() => _bar = true);
+                    },
                     child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => setState(() => _bar = true)),
                   ),
                 ),
