@@ -1,5 +1,6 @@
-# Opens two streams next to each other in the Windows app and checks that both pictures move. Then shares the screen.
-param([Parameter(Mandatory)] [string] $App, [Parameter(Mandatory)] [string] $SiteLog, [Parameter(Mandatory)] [string] $StreamLog)
+# Opens two streams next to each other in the Windows app and checks that both pictures move.
+# Then shares the screen, uses the icon next to the clock and starts an update. UpdateMark is the file the pretended installer leaves.
+param([Parameter(Mandatory)] [string] $App, [Parameter(Mandatory)] [string] $SiteLog, [Parameter(Mandatory)] [string] $StreamLog, [Parameter(Mandatory)] [string] $UpdateMark)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type @'
@@ -11,6 +12,10 @@ public static class Native {
     [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool repaint);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+    [StructLayout(LayoutKind.Sequential)] public struct IconId { public uint Size; public IntPtr Window; public uint Id; public Guid Guid; }
+    [DllImport("shell32.dll")] public static extern int Shell_NotifyIconGetRect(ref IconId id, out Rect rect);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, IntPtr extra);
 }
@@ -34,6 +39,32 @@ function Invoke-Click([int] $X, [int] $Y) {
     Start-Sleep 1
     [Native]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero)
     [Native]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
+}
+
+# Throws when Windows does not know the icon next to the clock.
+function Assert-Icon {
+    $id = New-Object Native+IconId
+    $id.Size = [System.Runtime.InteropServices.Marshal]::SizeOf([type][Native+IconId])
+    $id.Window = $window
+    $id.Id = 1
+    $place = New-Object Native+Rect
+    $code = [Native]::Shell_NotifyIconGetRect([ref] $id, [ref] $place)
+    Write-Host "Icon: code $code at $($place.Left),$($place.Top)-$($place.Right),$($place.Bottom)"
+    if ($code -ne 0) { throw 'FAILED: there is no icon next to the clock' }
+}
+
+# Opens the menu of the icon the way Windows does after a right click, and picks an item counted from the top.
+function Invoke-TrayMenu([int] $Item, [int] $Items, [string] $Name) {
+    [Native]::SetCursorPos(400, 300) | Out-Null
+    [Native]::PostMessage($window, 0x8001, [IntPtr] 1, [IntPtr] 0x205) | Out-Null
+    Start-Sleep 2
+    Save-Screen $Name | Out-Null
+    $menu = New-Object Native+Rect
+    if (![Native]::GetWindowRect([Native]::FindWindow('#32768', $null), [ref] $menu)) { throw 'FAILED: the icon has no menu' }
+    # The last item is under a line.
+    $height = ($menu.Bottom - $menu.Top - 15) / $Items
+    $y = if ($Item -eq $Items) { $menu.Bottom - 3 - $height / 2 } else { $menu.Top + 3 + $height * ($Item - 0.5) }
+    Invoke-Click (($menu.Left + $menu.Right) / 2) $y
 }
 
 function Assert-Running([string] $When) {
@@ -83,6 +114,7 @@ Assert-Running 'after full screen'
 Save-Screen 'window' | Out-Null
 
 $window = $process.MainWindowHandle
+Assert-Icon
 [Native]::MoveWindow($window, 0, 0, 1024, 740, $true) | Out-Null
 Start-Sleep 1
 function Open-Share {
@@ -113,6 +145,11 @@ if (!$received -or ($received | ForEach-Object { [int] $_.Matches[0].Groups[3].V
 $process.CloseMainWindow() | Out-Null
 Start-Sleep 3
 Assert-Running 'when its window was closed while sharing'
+Assert-Icon
+# New icons are often under the arrow.
+[System.Windows.Forms.SendKeys]::SendWait('^{ESC}')
+Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait('{ESC}')
 Save-Screen 'tray' | Out-Null
 if ([Native]::IsWindowVisible($window)) { throw 'FAILED: the window did not hide' }
 # Another start brings it back.
@@ -133,7 +170,36 @@ if ($single.HasExited) { throw 'FAILED: the window for one stream closed' }
 Save-Screen 'single' | Out-Null
 $single.Kill()
 
-# Not sharing, the app ends with its window.
+# The menu of the icon ends the sharing of a hidden window.
+[Native]::SetForegroundWindow($window) | Out-Null
+Open-Share
+Invoke-Click 770 634
+Start-Sleep 6
+$process.Refresh()
 $process.CloseMainWindow() | Out-Null
+Start-Sleep 2
+Invoke-TrayMenu 2 3 'menu'
+Start-Sleep 4
+if (@(Select-String -Path $SiteLog -Pattern 'DELETE /api/streams/3').Count -ne 2) { throw 'FAILED: the icon did not end the sharing' }
+# Not sharing, the app stays next to the clock too, until it is closed there.
+Assert-Running 'after the sharing ended'
+Assert-Icon
+Invoke-TrayMenu 2 2 'menu-idle'
 if (!$process.WaitForExit(8000)) { throw 'FAILED: the app did not close' }
+
+# A new version is offered at the start. The app starts the file and closes.
+Invoke-WebRequest -Method Post http://127.0.0.1:4004/test/offer | Out-Null
+$process = Start-Process $App -PassThru
+Start-Sleep 9
+$process.Refresh()
+[Native]::SetForegroundWindow($process.MainWindowHandle) | Out-Null
+Save-Screen 'update' | Out-Null
+[System.Windows.Forms.SendKeys]::SendWait('{TAB}')
+[System.Windows.Forms.SendKeys]::SendWait('{TAB}')
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+if (!$process.WaitForExit(15000)) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the app did not close for the update' }
+Start-Sleep 2
+$mark = Get-Content $UpdateMark
+Write-Host "Installer started with: $mark"
+if ($mark -ne '/SILENT /RELAUNCH=1') { throw 'FAILED: the installer was not started as it should be' }
 Write-Host 'PASSED'

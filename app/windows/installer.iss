@@ -42,3 +42,11 @@ Name: "{autodesktop}\SATR"; Filename: "{app}\satr.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\satr.exe"; Description: "{cm:LaunchProgram,SATR}"; Flags: nowait postinstall skipifsilent
+; The app updates itself with /SILENT /RELAUNCH=1 and has to come back afterwards.
+Filename: "{app}\satr.exe"; Flags: nowait skipifnotsilent; Check: StartAgain
+
+[Code]
+function StartAgain: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;

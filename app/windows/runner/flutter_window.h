@@ -44,18 +44,25 @@ class FlutterWindow : public Win32Window {
       const flutter::MethodCall<flutter::EncodableValue>& call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
 
-  // The icon next to the clock, shown while the screen is shared.
-  void SetTrayIcon(bool visible);
+  // The icon next to the clock. The main window always has it.
   void AddTrayIcon();
+  void SetTip();
   void ShowTrayMenu();
+
+  // The menu of the icon can end the sharing.
+  void SetSharing(bool sharing);
+
+  // Leaves only the icon. Another way to close the window for good is Quit().
+  void Hide();
+  void Quit();
 
   // Brings the window back, also when it was hidden or minimized.
   void Reveal();
 
   const bool main_;
+  // Whether Windows took the icon.
   bool tray_ = false;
-  // Closed by the person while the sharing goes on.
-  bool hidden_ = false;
+  bool sharing_ = false;
   bool told_about_tray_ = false;
   NOTIFYICONDATAW icon_ = {};
 

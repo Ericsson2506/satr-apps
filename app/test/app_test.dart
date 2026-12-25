@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -12,6 +13,8 @@ import 'package:satr/share.dart';
 import 'package:satr/stream_grid.dart';
 import 'package:satr/stream_window.dart';
 import 'package:satr/tv_scanner_page.dart';
+import 'package:satr/update.dart';
+import 'package:satr/version.dart';
 import 'package:satr/widgets.dart';
 
 Api apiWith(Map<String, Object> answers, {int status = 200}) => Api(
@@ -69,6 +72,30 @@ void main() {
       'a=rtpmap:98 VP8/90000\r\na=rtpmap:100 H264/90000\r\na=fmtp:100 packetization-mode=1;x-google-start-bitrate=7000\r\n',
     );
     expect(withStartBitrate('a=rtpmap:100 H264/90000\r\n', 7000), 'a=rtpmap:100 H264/90000\r\na=fmtp:100 x-google-start-bitrate=7000\r\n');
+  });
+
+  test('only a later version is an update', () {
+    expect(isNewer('0.10.0', '0.9.9'), true);
+    expect(isNewer('1.0.0', '0.9.9'), true);
+    expect(isNewer('0.5.0', '0.5.0'), false);
+    expect(isNewer('0.4.9', '0.5.0'), false);
+    expect(isNewer('', '0.5.0'), false);
+    expect(isNewer('../1.0.0', '0.5.0'), false);
+  });
+
+  test('the version in the app is the one it is built with', () {
+    expect(File('pubspec.yaml').readAsStringSync(), contains('\nversion: $appVersion+'));
+  });
+
+  test('a download that ends too early is not installed', () async {
+    final folder = Directory.systemTemp.createTempSync();
+    final target = File('${folder.path}/app');
+    final api = Api(server: 'https://example.com', client: MockClient((request) async => http.Response.bytes([1, 2, 3], request.url.path == '/download/android' ? 200 : 404)));
+    await api.download(const AppFile(platform: 'android', version: '1.0.0', size: 3), target, (_) => true);
+    expect(target.readAsBytesSync(), [1, 2, 3]);
+    await expectLater(api.download(const AppFile(platform: 'android', version: '1.0.0', size: 4), target, (_) => true), throwsA(isA<ApiException>()));
+    await expectLater(api.download(const AppFile(platform: 'windows', version: '1.0.0', size: 3), target, (_) => true), throwsA(isA<ApiException>()));
+    folder.deleteSync(recursive: true);
   });
 
   test('the picture shrinks to the chosen height and never grows', () {

@@ -11,10 +11,16 @@ import 'share_dialog.dart';
 import 'stream_grid.dart';
 import 'theme.dart';
 import 'tv_scanner_page.dart';
+import 'update.dart';
+import 'version.dart';
 import 'watch_page.dart';
 import 'widgets.dart';
 
 const _refreshEvery = Duration(seconds: 5);
+const _checkUpdateEvery = Duration(hours: 6);
+
+// Asked once for each version until the app starts again.
+String _askedAbout = '';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.api, required this.onSignedOut});
@@ -41,13 +47,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// Whether the bar covers the streams. Without streams it is always there.
   bool _bar = false;
   late final _share = ScreenShare(widget.api)..addListener(_onShare);
-  bool _tray = false;
+  bool _sharing = false;
+
+  /// A closed window of a computer stays in the background, where it plays nothing.
+  bool _hidden = false;
+  AppFile? _update;
+  DateTime? _checkedUpdate;
   String _shareError = '';
 
   @override
   void initState() {
     super.initState();
-    if (isComputer) onTrayStop(_share.stop);
+    listenToDevice(
+      onStop: _share.stop,
+      onHidden: (hidden) {
+        if (!mounted || hidden == _hidden) return;
+        setState(() => _hidden = hidden);
+        unawaited(WakelockPlus.toggle(enable: _open.isNotEmpty && !hidden));
+        if (!hidden) unawaited(_askToUpdate());
+      },
+    );
     WidgetsBinding.instance.addObserver(this);
     _resume();
   }
@@ -57,10 +76,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _keyboard.dispose();
-    if (isComputer) {
-      _share.dispose();
-      unawaited(setTrayIcon(false));
-    }
+    stopListeningToDevice();
+    _share.dispose();
+    if (isComputer) unawaited(setSharing(false));
     if (_open.isNotEmpty) unawaited(WakelockPlus.disable());
     if (_fullScreen) unawaited(setFullScreen(false));
     super.dispose();
@@ -69,7 +87,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _resume();
-    if (state == AppLifecycleState.paused) _timer?.cancel();
+    if (state == AppLifecycleState.paused && !isComputer) _timer?.cancel();
   }
 
   void _resume() {
@@ -80,6 +98,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _load() async {
+    unawaited(_checkUpdate());
     try {
       final streams = await widget.api.streams();
       final account = _account ?? await widget.api.account();
@@ -110,11 +129,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   void _onShare() {
     if (!mounted) return;
-    if (_share.isActive != _tray) {
-      _tray = _share.isActive;
-      // A window hidden by the person closes for good when the sharing ends, unless there is something to say.
-      final ended = _share.error.isEmpty ? Future<void>.value() : showWindow();
-      unawaited(ended.then((_) => setTrayIcon(_tray)));
+    if (_share.isActive != _sharing) {
+      _sharing = _share.isActive;
+      if (isComputer) unawaited(setSharing(_sharing));
+      if (isComputer && _share.error.isNotEmpty) unawaited(showWindow());
     }
     if (_share.error != _shareError) {
       _shareError = _share.error;
@@ -122,6 +140,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     setState(() {});
   }
+
+  Future<void> _checkUpdate() async {
+    final last = _checkedUpdate;
+    if (last != null && DateTime.now().difference(last) < _checkUpdateEvery) return _askToUpdate();
+    _checkedUpdate = DateTime.now();
+    try {
+      final update = await findUpdate(widget.api);
+      if (!mounted) return;
+      setState(() => _update = update);
+      await _askToUpdate();
+    } catch (_) {
+      // Sites before 1.5.0 offer no apps, and without a network there is nothing to download.
+    }
+  }
+
+  /// Asks by itself only when that disturbs nothing.
+  Future<void> _askToUpdate() async {
+    final update = _update;
+    if (update == null || update.version == _askedAbout || _hidden || _share.isActive || _open.isNotEmpty) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    _askedAbout = update.version;
+    await _showUpdate(update);
+  }
+
+  Future<void> _showUpdate(AppFile update) => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => UpdateDialog(api: widget.api, file: update, beforeInstall: _share.stop),
+  );
 
   Future<void> _openShare() async {
     // The role may have changed since the start.
@@ -183,6 +230,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 title: Text(account.name),
                 subtitle: Text(account.username),
               ),
+            ListTile(
+              leading: const Icon(Icons.system_update_alt),
+              title: Text(_update == null ? 'Wersja $appVersion' : 'Zaktualizuj do ${_update!.version}'),
+              subtitle: Text(_update == null ? 'Dotknij, żeby sprawdzić, czy jest nowsza' : 'Masz wersję $appVersion'),
+              onTap: () {
+                Navigator.of(context).pop();
+                unawaited(_checkUpdateNow());
+              },
+            ),
             if (!isComputer)
               ListTile(
                 leading: const Icon(Icons.qr_code_scanner),
@@ -207,10 +263,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _checkUpdateNow() async {
+    var message = 'Masz najnowszą wersję.';
+    try {
+      final update = await findUpdate(widget.api);
+      if (!mounted) return;
+      setState(() => _update = update);
+      if (update != null) return await _showUpdate(update);
+    } on ApiException catch (error) {
+      message = error.message;
+    }
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _scanTv() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TvScannerPage(api: widget.api)));
 
   Future<void> _signOut() async {
-    if (isComputer) await _share.stop();
+    await _share.stop();
     try {
       await widget.api.signOut();
     } on SignedOutException {
@@ -228,32 +297,53 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final streams = _streams;
     final account = _account;
     if (isComputer) return _buildComputer(streams, account);
-    return Scaffold(
-      appBar: AppBar(title: const Logo(height: 22), actions: _accountButton(account)),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: streams == null || streams.isEmpty
-            ? LayoutBuilder(
-                // Scrolls, so the list can be pulled down to refresh it.
-                builder: (context, size) => SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  child: SizedBox(
-                    height: size.maxHeight,
-                    child: Center(child: _placeholder(streams)),
+    return PopScope(
+      // Before Android 12 the back button would end the app, and the sharing with it.
+      canPop: !_share.isActive,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) unawaited(moveToBack());
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Logo(height: 22), actions: [..._shareButton(account), ..._accountButton(account)]),
+        body: RefreshIndicator(
+          onRefresh: _load,
+          child: streams == null || streams.isEmpty
+              ? LayoutBuilder(
+                  // Scrolls, so the list can be pulled down to refresh it.
+                  builder: (context, size) => SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    child: SizedBox(
+                      height: size.maxHeight,
+                      child: Center(child: _placeholder(streams)),
+                    ),
                   ),
+                )
+              : ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(16),
+                  itemCount: streams.length + 1,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) => index == 0
+                      ? Text('Na żywo', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700))
+                      : _StreamTile(stream: streams[index - 1], photo: widget.api.resolve(streams[index - 1].ownerAvatar), onTap: () => _watch(streams[index - 1])),
                 ),
-              )
-            : ListView.separated(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                itemCount: streams.length + 1,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (context, index) => index == 0
-                    ? Text('Na żywo', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700))
-                    : _StreamTile(stream: streams[index - 1], photo: widget.api.resolve(streams[index - 1].ownerAvatar), onTap: () => _watch(streams[index - 1])),
-              ),
+        ),
       ),
     );
+  }
+
+  List<Widget> _shareButton(Account? account) {
+    final scheme = Theme.of(context).colorScheme;
+    return [
+      // Sites before 1.6.0 cannot take the screen from the app.
+      if (account != null && account.sharing != Sharing.unsupported)
+        IconButton(
+          tooltip: _share.isActive ? 'Udostępniasz ekran' : 'Udostępnij ekran',
+          onPressed: _openShare,
+          style: _share.isActive ? IconButton.styleFrom(backgroundColor: scheme.errorContainer, foregroundColor: scheme.onErrorContainer) : null,
+          icon: const Icon(Icons.screen_share_outlined),
+        ),
+    ];
   }
 
   List<Widget> _accountButton(Account? account) => [
@@ -288,6 +378,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             ? _placeholder(streams)
                             : const Notice(icon: Icons.live_tv_outlined, title: 'Wybierz stream', text: 'Kliknij jeden lub kilka na górze, a pokażą się obok siebie.'),
                       )
+                    : _hidden
+                    ? const SizedBox()
                     : StreamGrid(
                         api: widget.api,
                         streams: _open,
@@ -341,7 +433,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Widget _computerBar(List<LiveStream> choices, Account? account) {
-    final scheme = Theme.of(context).colorScheme;
     return AppBar(
       title: Row(
         children: [
@@ -369,14 +460,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ],
       ),
       actions: [
-        // Sites before 1.6.0 cannot take the screen from the app.
-        if (account != null && account.sharing != Sharing.unsupported)
-          IconButton(
-            tooltip: _share.isActive ? 'Udostępniasz ekran' : 'Udostępnij ekran',
-            onPressed: _openShare,
-            style: _share.isActive ? IconButton.styleFrom(backgroundColor: scheme.errorContainer, foregroundColor: scheme.onErrorContainer) : null,
-            icon: const Icon(Icons.screen_share_outlined),
-          ),
+        ..._shareButton(account),
         if (_open.length > 1)
           IconButton(tooltip: 'Wszystkie na cały ekran (F)', onPressed: () => _setFullScreen(!_fullScreen), icon: Icon(_fullScreen ? Icons.fullscreen_exit : Icons.fullscreen)),
         ..._accountButton(account),

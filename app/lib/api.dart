@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show File;
 
 import 'package:http/http.dart' as http;
 
@@ -104,6 +105,14 @@ class Account {
   final String color;
 }
 
+/// An app the site offers for download.
+class AppFile {
+  const AppFile({required this.platform, required this.version, required this.size});
+  final String platform;
+  final String version;
+  final int size;
+}
+
 /// A login waiting for approval in the browser.
 class PendingLogin {
   const PendingLogin({required this.deviceCode, required this.userCode, required this.page, required this.interval, required this.expiresAt});
@@ -198,6 +207,39 @@ class Api {
   Future<int> saveStream({int? id, required String name, required String url}) async {
     final json = await _send(id == null ? 'POST' : 'PUT', id == null ? '/api/streams' : '/api/streams/$id', {'name': name, 'stream_url': url}) as Map<String, dynamic>;
     return (json['id'] as num).toInt();
+  }
+
+  /// The app for the [platform], or null when the site has none.
+  Future<AppFile?> appFile(String platform) async {
+    for (final json in await _send('GET', '/api/apps') as List) {
+      if (json['platform'] == platform) return AppFile(platform: platform, version: '${json['version']}', size: (json['size'] as num).toInt());
+    }
+    return null;
+  }
+
+  /// Saves the app in [target]. Stops when [onProgress] returns false.
+  Future<void> download(AppFile file, File target, bool Function(double progress) onProgress) async {
+    const failed = ApiException('Pobieranie się przerwało. Spróbuj ponownie.');
+    final output = target.openWrite();
+    var received = 0;
+    try {
+      final response = await _client.send(http.Request('GET', _server.resolve('/download/${file.platform}'))).timeout(_timeout);
+      if (response.statusCode != 200) throw failed;
+      await for (final part in response.stream.timeout(const Duration(seconds: 30))) {
+        output.add(part);
+        received += part.length;
+        if (!onProgress(received / file.size)) return;
+        // Keeps a fast network from filling the memory.
+        await output.flush();
+      }
+    } on ApiException {
+      rethrow;
+    } on Exception {
+      throw failed;
+    } finally {
+      await output.close();
+    }
+    if (received != file.size) throw failed;
   }
 
   Future<void> removeStream(int id) => _send('DELETE', '/api/streams/$id');

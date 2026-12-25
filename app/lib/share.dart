@@ -37,7 +37,7 @@ class ShareSettings {
   final String sourceName;
   final bool isWindow;
 
-  /// The largest height of the picture, or 0 to keep the one of the screen.
+  /// The largest height of the picture, or width when it is taller than wide. 0 keeps the size of the screen.
   final int height;
   final int fps;
   final ShareQuality quality;
@@ -107,6 +107,15 @@ class ShareStats {
   final String limitedBy;
 }
 
+/// Like the one for watching, but other apps keep playing.
+final _quietAudio = AndroidAudioConfiguration(
+  manageAudioFocus: false,
+  androidAudioMode: AndroidAudioMode.normal,
+  androidAudioStreamType: AndroidAudioStreamType.music,
+  androidAudioAttributesUsageType: AndroidAudioAttributesUsageType.media,
+  androidAudioAttributesContentType: AndroidAudioAttributesContentType.unknown,
+);
+
 const _transports = ['', 'tcp', 'relay'];
 const _connectTimeout = Duration(seconds: 8);
 const _lostAfter = Duration(seconds: 8);
@@ -135,6 +144,9 @@ class ScreenShare extends ChangeNotifier {
   /// Grows with each sharing, so late events of an old one are ignored.
   int _run = 0;
   MediaStream? _media;
+
+  /// On a phone the sound is recorded apart from the picture.
+  MediaStream? _sound;
   RTCPeerConnection? _peer;
   WebSocketChannel? _socket;
   Timer? _statsTimer;
@@ -164,13 +176,8 @@ class ScreenShare extends ChangeNotifier {
     stats = null;
     _set(ShareState.starting);
     try {
-      final media = await navigator.mediaDevices.getDisplayMedia({
-        'video': {
-          'deviceId': {'exact': next.sourceId},
-          'mandatory': {'frameRate': next.fps.toDouble()},
-        },
-        'audio': next.sound,
-      });
+      final media = isComputer ? await _captureComputer(next) : await _capturePhone(next, run);
+      if (media == null) return;
       if (run != _run) return await _release(media);
       _media = media;
       await _removeOldShares();
@@ -181,8 +188,51 @@ class ScreenShare extends ChangeNotifier {
       if (run == _run) await _fail(failure.message);
     } catch (failure) {
       debugPrint('Sharing failed: $failure');
-      if (run == _run) await _fail('Nie udało się udostępnić ekranu. Spróbuj wybrać inne okno.');
+      if (run == _run) await _fail(isComputer ? 'Nie udało się udostępnić ekranu. Spróbuj wybrać inne okno.' : 'Nie udało się udostępnić ekranu.');
     }
+  }
+
+  Future<MediaStream> _captureComputer(ShareSettings next) => navigator.mediaDevices.getDisplayMedia({
+    'video': {
+      'deviceId': {'exact': next.sourceId},
+      'mandatory': {'frameRate': next.fps.toDouble()},
+    },
+    'audio': next.sound,
+  });
+
+  /// Returns null when the person did not agree, or stopped the sharing in the meantime.
+  Future<MediaStream?> _capturePhone(ShareSettings next, int run) async {
+    final sound = await askToShare(sound: next.sound);
+    // The whole screen: a single app would go black after switching to another one.
+    final agreed = run == _run && await Helper.requestCapturePermission(fullScreenOnly: true);
+    if (run != _run) return null;
+    if (!agreed) {
+      await stop();
+      return null;
+    }
+    // Android wants the service after the consent and before the capture.
+    await startShareService();
+    // Otherwise the sound of the game or the film being shared would stop.
+    await Helper.setAndroidAudioConfiguration(_quietAudio);
+    final media = await navigator.mediaDevices.getDisplayMedia({'video': true, 'audio': false});
+    if (run != _run) {
+      await _release(media);
+      return null;
+    }
+    _media = media;
+    // Without the replaced sound there is no track, so the microphone never reaches the stream.
+    if (await attachToCapture(sound: next.sound && sound) && run == _run) {
+      final recording = await navigator.mediaDevices.getUserMedia({
+        'audio': {'echoCancellation': false, 'noiseSuppression': false, 'autoGainControl': false},
+        'video': false,
+      });
+      if (run != _run) {
+        await _release(recording);
+        return null;
+      }
+      _sound = recording;
+    }
+    return media;
   }
 
   /// Ends when the stream is off the list of the site.
@@ -191,10 +241,18 @@ class ScreenShare extends ChangeNotifier {
     _run++;
     final id = _streamId;
     final media = _media;
+    final sound = _sound;
     _streamId = null;
     _media = null;
+    _sound = null;
     await _disconnect();
+    if (sound != null) await _release(sound);
+    if (!isComputer) await detachFromCapture();
     if (media != null) await _release(media);
+    if (!isComputer) {
+      await stopShareService();
+      await Helper.setAndroidAudioConfiguration(AndroidAudioConfiguration.media);
+    }
     if (id != null) await _api.removeStream(id).catchError((_) {});
     stats = null;
     _set(ShareState.idle);
@@ -347,7 +405,7 @@ class ScreenShare extends ChangeNotifier {
       final media = _media!;
       final video = withStartBitrate(withOnlyH264(sdp['sdp'] as String), _maxBitrate() * 6 ~/ 10000);
       await peer.setRemoteDescription(RTCSessionDescription(video, sdp['type'] as String));
-      for (final track in media.getTracks()) {
+      for (final track in [...media.getTracks(), ...?_sound?.getTracks()]) {
         await peer.addTrack(track, media);
       }
       final answer = await peer.createAnswer();
@@ -429,7 +487,7 @@ class ScreenShare extends ChangeNotifier {
       if (report.values['kind'] != 'video') continue;
       if (report.type == 'media-source') {
         // The size of a window can change at any time.
-        final scale = scaleFor(number(report, 'height').toInt(), wanted.height);
+        final scale = scaleFor(min(number(report, 'width'), number(report, 'height')).toInt(), wanted.height);
         if ((scale - _scale).abs() > .01) {
           _scale = scale;
           await _applyLimits();

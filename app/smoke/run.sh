@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opens a stream and the TV scanner on an Android emulator and checks that both keep working.
+# Opens a stream and the TV scanner on an Android emulator, shares the screen and updates the app.
 set -u
 app=pl.wnryba.satr
 
@@ -68,4 +68,60 @@ tap 'Zaloguj telewizor' || fail 'no scanner in the account menu'
 sleep 6
 [ "$(adb shell pidof "$app")" = "$process" ] || fail 'the app closed after opening the scanner'
 shot scanner
+adb shell input keyevent KEYCODE_BACK
+
+# The names are in the log of the server standing in for the site.
+requests() { grep -c "$1" site.log; }
+
+for permission in RECORD_AUDIO POST_NOTIFICATIONS; do adb shell pm grant "$app" "android.permission.$permission" 2> /dev/null; done
+tap 'Udostępnij ekran' || fail 'no button for sharing'
+sleep 2
+shot share
+tap 'content-desc="Udostępnij"' || fail 'no way to start sharing'
+tap 'android:id/button1' || fail 'Android did not ask for consent'
+sleep 10
+[ "$(adb shell pidof "$app")" = "$process" ] || fail 'the app closed after sharing the screen'
+[ "$(requests 'POST /api/streams ')" = 1 ] || fail 'the shared screen is not on the list'
+adb logcat -d | grep -m1 'Sharing the sound' || fail 'the sound of other apps is not read'
+tap 'Udostępniasz ekran' || fail 'the app does not show that it shares'
+sleep 3
+shot sharing
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+adb shell cat /sdcard/ui.xml | grep -oE '[0-9]+×[0-9]+, [0-9]+ kl[^&"]*' || fail 'the app does not know what it sends'
+# Another app is on the screen, and the sharing goes on. Whether its sound arrives is only reported: some images have no browser.
+adb shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run --autoplay-policy=no-user-gesture-required" > /data/local/tmp/chrome-command-line'
+adb shell am set-debug-app --persistent com.android.chrome
+adb shell am start -a android.intent.action.VIEW -d http://10.0.2.2:4004/test/sound > /dev/null 2>&1
+sleep 12
+shot other
+adb logcat -d | grep -m1 'Other apps can be heard' || echo 'No sound from another app'
+[ "$(adb shell pidof "$app")" = "$process" ] || fail 'the app closed while sharing another one'
+[ "$(requests 'DELETE /api/streams/3 ')" = 0 ] || fail 'the sharing ended with another app on the screen'
+adb shell cmd statusbar expand-notifications
+sleep 2
+shot notification
+if ! tap 'Zakończ udostępnianie'; then
+    echo 'The notification shows no button'
+    adb shell cmd statusbar collapse
+    adb shell am start -n "$app/.MainActivity"
+    tap 'Zakończ udostępnianie' || fail 'no way to end the sharing'
+fi
+sleep 5
+adb shell cmd statusbar collapse
+[ "$(requests 'DELETE /api/streams/3 ')" = 1 ] || fail 'the shared screen stayed on the list'
+adb shell dumpsys activity services "$app" | grep -q ShareService && fail 'the notification stayed'
+
+# The offered version is the same file, which Android installs again.
+adb shell appops set "$app" REQUEST_INSTALL_PACKAGES allow
+installed() { adb shell dumpsys package "$app" | grep -m1 lastUpdateTime; }
+before=$(installed)
+curl -s -X POST http://127.0.0.1:4004/test/offer > /dev/null
+adb shell am force-stop "$app"
+adb shell am start -W -n "$app/.MainActivity"
+tap 'Aktualizuj' || fail 'the app does not ask about the new version'
+sleep 12
+shot update
+tap 'android:id/button1' || fail 'Android did not ask about the new version'
+for _ in $(seq 20); do sleep 2; [ "$(installed)" != "$before" ] && break; done
+[ "$(installed)" != "$before" ] || fail 'the new version was not installed'
 echo PASSED

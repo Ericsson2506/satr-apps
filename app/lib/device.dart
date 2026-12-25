@@ -10,6 +10,7 @@ final isComputer = defaultTargetPlatform == TargetPlatform.windows || defaultTar
 final deviceName = isComputer ? 'Komputer z Windows' : 'Telefon z Androidem';
 
 const _window = MethodChannel('satr/window');
+const _phone = MethodChannel('satr/phone');
 
 /// Fills the screen: the window of a computer, or the phone turned sideways.
 Future<void> setFullScreen(bool on) async {
@@ -28,8 +29,8 @@ Future<T?> _call<T>(String method, [Object? argument]) async {
   }
 }
 
-/// Shows or hides the icon next to the clock. While it is there, closing the window only hides it.
-Future<void> setTrayIcon(bool on) => _call('setTrayIcon', on);
+/// Tells the icon next to the clock whether its menu can end the sharing.
+Future<void> setSharing(bool on) => _call('setSharing', on);
 
 /// Brings the window back when it was hidden.
 Future<void> showWindow() => _call('showWindow');
@@ -39,10 +40,41 @@ Future<void> setWindowTitle(String title) => _call('setTitle', title);
 /// Whether a shared window is still open.
 Future<bool> windowExists(String id) async => await _call<bool>('windowExists', id) ?? true;
 
-/// Called when the person ends sharing in the menu of the icon.
-void onTrayStop(Future<void> Function() stop) => _window.setMethodCallHandler((call) async {
-  if (call.method == 'stopSharing') await stop();
+/// [onStop] ends the sharing from outside the app: the icon next to the clock, or the notification of a phone.
+/// [onHidden] follows the window of a computer, which stays open without being seen.
+void listenToDevice({required Future<void> Function() onStop, required void Function(bool hidden) onHidden}) => (isComputer ? _window : _phone).setMethodCallHandler((call) async {
+  if (call.method == 'stopSharing') await onStop();
+  if (call.method == 'hidden') onHidden(call.arguments == true);
 });
+
+void stopListeningToDevice() => (isComputer ? _window : _phone).setMethodCallHandler(null);
+
+/// Starts the downloaded file. On a computer the app closes, and the installer opens it again.
+Future<void> installUpdate(String path) async {
+  if (!isComputer) return _phone.invokeMethod<void>('installUpdate', path);
+  await Process.start(path, ['/SILENT', '/RELAUNCH=1'], mode: ProcessStartMode.detached);
+  await _call<void>('quit');
+}
+
+/// Whether the sound of other apps can be sent: always on Windows, from Android 10 on a phone.
+Future<bool> canShareSound() async => isComputer || (await _phone.invokeMethod<bool>('canShareSound') ?? false);
+
+/// Asks for what Android wants before the screen is shared. Returns whether the sound can be sent.
+Future<bool> askToShare({required bool sound}) async => await _phone.invokeMethod<bool>('askToShare', sound) ?? false;
+
+/// Android shares the screen only while a notification says so.
+Future<void> startShareService() => _phone.invokeMethod('startShareService');
+
+/// Watches for the end of the capture, and replaces the microphone with the sound of other apps.
+/// Returns false when the sound is not available, and then nothing may be recorded.
+Future<bool> attachToCapture({required bool sound}) async => await _phone.invokeMethod<bool>('attachToCapture', sound) ?? false;
+
+Future<void> detachFromCapture() => _phone.invokeMethod('detachFromCapture');
+
+Future<void> stopShareService() => _phone.invokeMethod('stopShareService');
+
+/// Leaves the app without ending it.
+Future<void> moveToBack() => _phone.invokeMethod('moveToBack');
 
 /// Opens the stream in a window of its own. It is a separate program, so it can stay when the main one closes.
 Future<void> openStreamWindow({required int id, required String name, required bool muted}) =>

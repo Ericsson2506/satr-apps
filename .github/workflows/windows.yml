@@ -28,16 +28,21 @@ jobs:
       - name: Build the app for the test
         run: flutter build windows --release --dart-define=SERVER=http://127.0.0.1:4004
       - name: Watch test streams and share the screen
-        timeout-minutes: 5
+        timeout-minutes: 7
         run: |
           New-Item -ItemType Directory "$env:RUNNER_TEMP\stream" | Out-Null
           Copy-Item smoke\browser-stream.js "$env:RUNNER_TEMP\stream"
           npm install --silent --prefix "$env:RUNNER_TEMP\stream" ws playwright-core
           $env:STREAM_HOST = '127.0.0.1'
+          # Stands in for the installer: writes down how it was started.
+          $env:UPDATE_MARK = "$env:RUNNER_TEMP\update.txt"
+          Set-Content "$env:RUNNER_TEMP\update.cs" 'class P { static void Main(string[] a) { System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("UPDATE_MARK"), string.Join(" ", a)); } }'
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$env:RUNNER_TEMP\update.exe" "$env:RUNNER_TEMP\update.cs"
+          $env:UPDATE_WINDOWS = "$env:RUNNER_TEMP\update.exe"
           Start-Process node smoke\site.js -RedirectStandardOutput "$env:RUNNER_TEMP\site.log"
           Start-Process node "$env:RUNNER_TEMP\stream\browser-stream.js" -RedirectStandardOutput "$env:RUNNER_TEMP\stream.log" -RedirectStandardError "$env:RUNNER_TEMP\stream-errors.log"
           Start-Sleep 8
-          .\smoke\run.ps1 -App (Resolve-Path build\windows\x64\runner\Release\satr.exe) -SiteLog "$env:RUNNER_TEMP\site.log" -StreamLog "$env:RUNNER_TEMP\stream.log"
+          .\smoke\run.ps1 -App (Resolve-Path build\windows\x64\runner\Release\satr.exe) -SiteLog "$env:RUNNER_TEMP\site.log" -StreamLog "$env:RUNNER_TEMP\stream.log" -UpdateMark $env:UPDATE_MARK
       - if: always()
         run: Get-Content "$env:RUNNER_TEMP\site.log", "$env:RUNNER_TEMP\stream.log", "$env:RUNNER_TEMP\stream-errors.log" -ErrorAction SilentlyContinue
 
@@ -49,7 +54,7 @@ jobs:
           if (!(Test-Path $compiler)) { choco install innosetup --yes --no-progress --version 6.7.1 }
           & $compiler /Qp "/DVersion=$version" windows\installer.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Install, start and remove the app
+      - name: Install, start, update and remove the app
         run: |
           $setup = Get-Item build\satr-*-setup.exe
           Start-Process $setup.FullName '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
@@ -59,6 +64,12 @@ jobs:
           $app = Start-Process "$folder\satr.exe" -PassThru
           Start-Sleep 6
           if ($app.HasExited) { throw "The installed app closed with code $($app.ExitCode)" }
+          # An update over the running app, the way the app starts it.
+          Start-Process $setup.FullName '/SILENT /RELAUNCH=1' -Wait
+          Start-Sleep 6
+          if (!$app.HasExited) { throw 'The update left the old app open' }
+          $app = Get-Process satr -ErrorAction SilentlyContinue
+          if (@($app).Count -ne 1) { throw "After the update $(@($app).Count) apps are open" }
           $app.Kill(); $app.WaitForExit()
           Start-Process "$folder\unins000.exe" '/VERYSILENT' -Wait
           Start-Sleep 3

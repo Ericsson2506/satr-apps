@@ -1,5 +1,10 @@
 // Stands in for the site: one account, two live streams, every login is approved at once, and sharing the screen is allowed.
+// After POST /test/offer it offers the files of UPDATE_ANDROID and UPDATE_WINDOWS as a new version.
 const http = require('node:http');
+const fs = require('node:fs');
+
+const updates = { android: process.env.UPDATE_ANDROID, windows: process.env.UPDATE_WINDOWS };
+let offered = false;
 
 const stream = {
     id: 1,
@@ -26,7 +31,19 @@ const answers = {
 };
 
 http.createServer((request, response) => {
-    const answer = answers[`${request.method} ${request.url}`];
+    if (request.url === '/test/offer') offered = true;
+    if (request.url === '/test/sound') {
+        response.writeHead(200, { 'Content-Type': 'text/html' });
+        return response.end('<h1>Sound</h1><script>const audio = new AudioContext(); const tone = audio.createOscillator(); tone.connect(audio.destination); tone.start(); audio.resume();</script>');
+    }
+    const file = offered && updates[/^\/download\/(\w+)$/.exec(request.url)?.[1]];
+    if (file) {
+        console.log(request.method, request.url, 200);
+        response.writeHead(200, { 'Content-Length': fs.statSync(file).size });
+        return fs.createReadStream(file).pipe(response);
+    }
+    const apps = Object.entries(updates).filter(([, path]) => offered && path).map(([platform, path]) => ({ platform, version: '99.0.0', size: fs.statSync(path).size }));
+    const answer = request.url === '/api/apps' ? apps : answers[`${request.method} ${request.url}`];
     console.log(request.method, request.url, answer ? 200 : 404);
     response.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify(answer ?? {}));

@@ -57,3 +57,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // The version comes from flutter_webrtc. Kotlin needs its types to compile, and they are in the app already.
+    compileOnly("io.github.webrtc-sdk:android:150.7871.10")
+}

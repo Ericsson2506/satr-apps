@@ -8,6 +8,8 @@ Natywna aplikacja we Flutterze. Obraz odtwarza przez WebRTC, bez przeglądarki w
 - po zerwaniu połączenia obraz wraca sam
 - Windows: kilka streamów obok siebie w jednym oknie albo każdy w osobnym
 - Windows: udostępnianie ekranu lub okna do 60 kl./s, z dźwiękiem
+- Android: udostępnianie ekranu, na Androidzie 10 i nowszym także z dźwiękiem gier i filmów
+- pytanie o aktualizację, gdy na stronie jest nowsza wersja
 - Android: skaner kodu QR do logowania telewizora
 
 ## Instalacja
@@ -33,7 +35,15 @@ Pasek chowa się, gdy oglądasz. Wraca, gdy dotkniesz myszą górnej krawędzi o
 
 Kliknij ikonę ekranu na pasku, wybierz ekran lub okno, rozdzielczość, płynność i jakość. Potrzebna jest rola streamera lub wyższa i strona w wersji 1.6.0 lub nowszej. Ponowne kliknięcie ikony pokazuje, ile klatek i danych naprawdę wychodzi.
 
-W trakcie udostępniania przy zegarze jest ikona SATR. Zamknięcie okna go nie przerywa. Zakończysz je na pasku aplikacji albo prawym przyciskiem na ikonie.
+Ikona SATR jest zawsze przy zegarze. Windows chowa nowe ikony pod strzałką `^`, skąd można ją przeciągnąć na pasek. Przycisk X tylko chowa okno, a udostępnianie trwa dalej. Prawy przycisk na ikonie pokazuje okno, kończy udostępnianie i zamyka SATR.
+
+## Android: udostępnianie ekranu
+
+Dotknij ikony ekranu na górze listy. Android zapyta o zgodę przy każdym udostępnianiu. Mikrofon jest wyłączony, choć zgoda na dźwięk nazywa się nagrywaniem. Niektóre aplikacje nie pozwalają przechwytywać swojego dźwięku lub obrazu, wtedy jest cisza albo czarny ekran. Udostępnianie zakończysz w aplikacji albo w powiadomieniu.
+
+## Aktualizacje
+
+Aplikacja pyta, gdy na stronie w **Ustawienia → Profil → Aplikacje** jest nowsza wersja. Sprawdzić ją można też w menu konta. Przy nowym wydaniu zmień wersję w `pubspec.yaml` i `lib/version.dart`.
 
 ## Praca nad aplikacją
 

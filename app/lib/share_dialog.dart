@@ -5,6 +5,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'device.dart';
 import 'share.dart';
 
 /// Chooses what to share and how, or shows how the sharing goes.
@@ -49,7 +50,8 @@ class _ShareDialogState extends State<ShareDialog> {
 
 // Kept until the app closes, so the next sharing starts with the same choice.
 int _height = 1080;
-int _fps = 60;
+// A phone often sends through a mobile network.
+int _fps = isComputer ? 60 : 30;
 ShareQuality _quality = ShareQuality.normal;
 bool _sound = true;
 
@@ -66,12 +68,21 @@ class _ShareSetupState extends State<_ShareSetup> {
   List<DesktopCapturerSource>? _sources;
   String _error = '';
   bool _windows = false;
+  bool _canShareSound = isComputer;
   String? _selected;
-  late final StreamSubscription<DesktopCapturerSource> _thumbnails;
+  StreamSubscription<DesktopCapturerSource>? _thumbnails;
 
   @override
   void initState() {
     super.initState();
+    if (!isComputer) {
+      unawaited(
+        canShareSound().then((can) {
+          if (mounted) setState(() => _canShareSound = can);
+        }),
+      );
+      return;
+    }
     _thumbnails = desktopCapturer.onThumbnailChanged.stream.listen((_) {
       if (mounted) setState(() {});
     });
@@ -80,7 +91,7 @@ class _ShareSetupState extends State<_ShareSetup> {
 
   @override
   void dispose() {
-    _thumbnails.cancel();
+    unawaited(_thumbnails?.cancel());
     super.dispose();
   }
 
@@ -111,10 +122,18 @@ class _ShareSetupState extends State<_ShareSetup> {
 
   void _start() {
     final source = _sources?.where((item) => item.id == _selected).firstOrNull;
-    if (source == null) return;
+    if (isComputer && source == null) return;
     unawaited(
       widget.share.start(
-        ShareSettings(sourceId: source.id, sourceName: _name(source), isWindow: source.type == SourceType.Window, height: _height, fps: _fps, quality: _quality, sound: _sound),
+        ShareSettings(
+          sourceId: source?.id ?? '',
+          sourceName: source == null ? 'Ekran telefonu' : _name(source),
+          isWindow: source?.type == SourceType.Window,
+          height: _height,
+          fps: _fps,
+          quality: _quality,
+          sound: _sound && _canShareSound,
+        ),
         widget.account,
       ),
     );
@@ -139,42 +158,44 @@ class _ShareSetupState extends State<_ShareSetup> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                 ),
-              Row(
-                children: [
-                  SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('Ekran')),
-                      ButtonSegment(value: true, label: Text('Okno')),
-                    ],
-                    selected: {_windows},
-                    onSelectionChanged: (value) => setState(() {
-                      _windows = value.first;
-                      _selected = _shown().firstOrNull?.id;
-                    }),
-                  ),
-                  const Spacer(),
-                  IconButton(tooltip: 'Odśwież listę', onPressed: _load, icon: const Icon(Icons.refresh)),
-                ],
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 230,
-                child: _sources == null && _error.isEmpty
-                    ? const Center(child: CircularProgressIndicator())
-                    : shown.isEmpty
-                    ? Center(child: Text(_windows ? 'Nie ma otwartych okien.' : 'Nie znaleziono ekranu.'))
-                    : GridView.builder(
-                        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 210, mainAxisExtent: 146, crossAxisSpacing: 8, mainAxisSpacing: 8),
-                        itemCount: shown.length,
-                        itemBuilder: (context, index) => _SourceTile(
-                          name: _name(shown[index]),
-                          thumbnail: shown[index].thumbnail,
-                          selected: shown[index].id == _selected,
-                          onTap: () => setState(() => _selected = shown[index].id),
+              if (isComputer) ...[
+                Row(
+                  children: [
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Ekran')),
+                        ButtonSegment(value: true, label: Text('Okno')),
+                      ],
+                      selected: {_windows},
+                      onSelectionChanged: (value) => setState(() {
+                        _windows = value.first;
+                        _selected = _shown().firstOrNull?.id;
+                      }),
+                    ),
+                    const Spacer(),
+                    IconButton(tooltip: 'Odśwież listę', onPressed: _load, icon: const Icon(Icons.refresh)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 230,
+                  child: _sources == null && _error.isEmpty
+                      ? const Center(child: CircularProgressIndicator())
+                      : shown.isEmpty
+                      ? Center(child: Text(_windows ? 'Nie ma otwartych okien.' : 'Nie znaleziono ekranu.'))
+                      : GridView.builder(
+                          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 210, mainAxisExtent: 146, crossAxisSpacing: 8, mainAxisSpacing: 8),
+                          itemCount: shown.length,
+                          itemBuilder: (context, index) => _SourceTile(
+                            name: _name(shown[index]),
+                            thumbnail: shown[index].thumbnail,
+                            selected: shown[index].id == _selected,
+                            onTap: () => setState(() => _selected = shown[index].id),
+                          ),
                         ),
-                      ),
-              ),
-              const SizedBox(height: 16),
+                ),
+                const SizedBox(height: 16),
+              ],
               Wrap(
                 spacing: 12,
                 runSpacing: 12,
@@ -199,9 +220,17 @@ class _ShareSetupState extends State<_ShareSetup> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Dźwięk'),
-                subtitle: Text(_windows ? 'Tylko z tego programu' : 'Wszystko, co słychać na komputerze, bez dźwięku z SATR'),
-                value: _sound,
-                onChanged: (value) => setState(() => _sound = value),
+                subtitle: Text(
+                  !_canShareSound
+                      ? 'Potrzebny jest Android 10 lub nowszy'
+                      : !isComputer
+                      ? 'Z gier i filmów, bez mikrofonu. Android zapyta o nagrywanie dźwięku.'
+                      : _windows
+                      ? 'Tylko z tego programu'
+                      : 'Wszystko, co słychać na komputerze, bez dźwięku z SATR',
+                ),
+                value: _sound && _canShareSound,
+                onChanged: _canShareSound ? (value) => setState(() => _sound = value) : null,
               ),
             ],
           ),
@@ -209,7 +238,7 @@ class _ShareSetupState extends State<_ShareSetup> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Anuluj')),
-        FilledButton(onPressed: _selected == null ? null : _start, child: const Text('Udostępnij')),
+        FilledButton(onPressed: isComputer && _selected == null ? null : _start, child: const Text('Udostępnij')),
       ],
     );
   }
@@ -286,7 +315,7 @@ class _ShareStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final stats = share.stats;
     final hint = switch (stats?.limitedBy) {
-      'cpu' => 'Komputer nie nadąża. Wybierz niższą rozdzielczość albo 30 kl./s.',
+      'cpu' => '${isComputer ? 'Komputer' : 'Telefon'} nie nadąża. Wybierz niższą rozdzielczość albo 30 kl./s.',
       'bandwidth' => 'Internet nie nadąża z wysyłaniem. Wybierz niższą jakość.',
       _ => '',
     };
@@ -307,7 +336,12 @@ class _ShareStatus extends StatelessWidget {
             if (stats != null && share.state == ShareState.live)
               Text('${stats.width}×${stats.height}, ${stats.fps} kl./s, ${(stats.kbps / 1000).toStringAsFixed(1).replaceAll('.', ',')} Mb/s'),
             if (hint.isNotEmpty) Text(hint, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            Text('Możesz zamknąć okno SATR. Udostępnianie zakończysz też ikoną przy zegarze.', style: Theme.of(context).textTheme.bodySmall),
+            Text(
+              isComputer
+                  ? 'Możesz zamknąć okno SATR. Udostępnianie zakończysz też ikoną przy zegarze.'
+                  : 'Możesz przejść do innej aplikacji. Udostępnianie zakończysz też w powiadomieniu.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ],
         ),
       ),
