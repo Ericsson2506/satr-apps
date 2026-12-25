@@ -52,6 +52,10 @@ class FlutterWindow : public Win32Window {
   // The menu of the icon can end the sharing.
   void SetSharing(bool sharing);
 
+  // A notification next to the clock. A click on it brings the window back.
+  void ShowNotice(const std::wstring& title, const std::wstring& text,
+                  bool quiet);
+
   // Leaves only the icon. Another way to close the window for good is Quit().
   void Hide();
   void Quit();

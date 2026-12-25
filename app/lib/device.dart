@@ -42,12 +42,29 @@ Future<bool> windowExists(String id) async => await _call<bool>('windowExists', 
 
 /// [onStop] ends the sharing from outside the app: the icon next to the clock, or the notification of a phone.
 /// [onHidden] follows the window of a computer, which stays open without being seen.
-void listenToDevice({required Future<void> Function() onStop, required void Function(bool hidden) onHidden}) => (isComputer ? _window : _phone).setMethodCallHandler((call) async {
-  if (call.method == 'stopSharing') await onStop();
-  if (call.method == 'hidden') onHidden(call.arguments == true);
-});
+/// [onOpen] gives the stream chosen in a notification of a phone.
+void listenToDevice({required Future<void> Function() onStop, required void Function(bool hidden) onHidden, required void Function(int stream) onOpen}) =>
+    (isComputer ? _window : _phone).setMethodCallHandler((call) async {
+      if (call.method == 'stopSharing') await onStop();
+      if (call.method == 'hidden') onHidden(call.arguments == true);
+      if (call.method == 'openStream') onOpen(call.arguments as int);
+    });
 
 void stopListeningToDevice() => (isComputer ? _window : _phone).setMethodCallHandler(null);
+
+/// The stream chosen in the notification that opened the app, once.
+Future<int?> takeOpenedStream() async => isComputer ? null : await _phone.invokeMethod<int>('takeStream');
+
+/// Asks a phone to let the app show notifications and stay in the background. Returns whether it may show them.
+Future<bool> askForNotices() async => await _phone.invokeMethod<bool>('askForNotices') ?? false;
+
+/// A phone waits for news about streams also when the app is closed.
+Future<void> startNotices(String server) => _phone.invokeMethod('startNotices', server);
+
+Future<void> stopNotices() => _phone.invokeMethod('stopNotices');
+
+/// Shows a notification of a computer, unless the window is in front.
+Future<void> showNotice({required String title, required String text, required bool quiet}) => _call('showNotice', {'title': title, 'text': text, 'quiet': quiet});
 
 /// Starts the downloaded file. On a computer the app closes, and the installer opens it again.
 Future<void> installUpdate(String path) async {

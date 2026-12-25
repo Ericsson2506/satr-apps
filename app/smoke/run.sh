@@ -45,11 +45,15 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 # As long as real phones are, and not a multiple of 16.
 adb shell wm size 540x1194
 adb shell wm density 240
+for permission in RECORD_AUDIO POST_NOTIFICATIONS; do adb shell pm grant "$app" "android.permission.$permission" 2> /dev/null; done
+# As if the person agreed that the app may work in the background.
+adb shell dumpsys deviceidle whitelist "+$app"
 adb logcat -c
 adb shell am start -W -n "$app/.MainActivity"
 tap 'Otwórz stronę logowania' || fail 'no login page'
 sleep 5
 adb shell am start -n "$app/.MainActivity"
+tap 'Włącz powiadomienia' || fail 'the app does not ask about notices'
 tap 'Ola' || fail 'no list of streams'
 process=$(adb shell pidof "$app")
 sleep 12
@@ -76,7 +80,6 @@ adb shell input keyevent KEYCODE_BACK
 # The names are in the log of the server standing in for the site.
 requests() { grep -c "$1" site.log; }
 
-for permission in RECORD_AUDIO POST_NOTIFICATIONS; do adb shell pm grant "$app" "android.permission.$permission" 2> /dev/null; done
 tap 'Udostępnij ekran' || fail 'no button for sharing'
 sleep 2
 shot share
@@ -115,6 +118,39 @@ adb shell cmd statusbar collapse
 [ "$(requests 'DELETE /api/streams/3 ')" = 1 ] || fail 'the shared screen stayed on the list'
 adb shell dumpsys activity services "$app" | grep -q ShareService && fail 'the notification stayed'
 
+# Notices about streams, with the app swiped away and the phone asleep.
+notices() { adb shell dumpsys notification --noredact | grep -c "android.title=String ($1)"; }
+watches() { adb shell dumpsys activity services "$app" | grep -q NoticeService; }
+# wait_for <seconds> <command...>
+wait_for() { local end=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -ge $end ] && return 1; sleep 1; done; }
+told() { [ "$(notices "$1")" -gt 0 ]; }
+watches || fail 'nothing waits for streams'
+adb shell input keyevent KEYCODE_BACK
+adb shell input keyevent KEYCODE_HOME
+adb shell am stack list 2> /dev/null | grep "$app" | grep -oE 'taskId=[0-9]+' | cut -d= -f2 | sort -u | while read -r task; do adb shell am stack remove "$task" < /dev/null; done
+adb shell input keyevent KEYCODE_SLEEP
+sleep 3
+watches || fail 'closing the app ended the waiting for streams'
+[ "$(notices 'Ewa nadaje na żywo')" = 0 ] || fail 'a notice came too early'
+curl -s -X POST http://127.0.0.1:4004/test/live > /dev/null
+wait_for 20 told 'Ewa nadaje na żywo' || fail 'no notice about a new stream'
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+sleep 2
+adb shell cmd statusbar expand-notifications
+sleep 2
+shot started
+playbacks=$(requests 'POST /api/ome/token ')
+tap 'Ewa nadaje na żywo' || fail 'the notice is not visible'
+plays() { [ "$(requests 'POST /api/ome/token ')" -gt "$playbacks" ]; }
+wait_for 25 plays || fail 'the notice does not open the stream'
+sleep 4
+shot opened
+adb shell input keyevent KEYCODE_HOME
+curl -s -X POST http://127.0.0.1:4004/test/live > /dev/null
+wait_for 40 told 'Koniec streamu' || fail 'no notice about the end'
+[ "$(notices 'Ewa nadaje na żywo')" = 0 ] || fail 'the notice about the start stayed'
+
 # The offered version is the same file, which Android installs again.
 adb shell appops set "$app" REQUEST_INSTALL_PACKAGES allow
 installed() { adb shell dumpsys package "$app" | grep -m1 lastUpdateTime; }
@@ -128,4 +164,5 @@ shot update
 tap 'android:id/button1' || fail 'Android did not ask about the new version'
 for _ in $(seq 20); do sleep 2; [ "$(installed)" != "$before" ] && break; done
 [ "$(installed)" != "$before" ] || fail 'the new version was not installed'
+wait_for 30 watches || fail 'after the update nothing waits for streams'
 echo PASSED

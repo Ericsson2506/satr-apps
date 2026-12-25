@@ -1,11 +1,17 @@
 package pl.wnryba.satr
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationManager
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjection
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import android.util.DisplayMetrics
 import com.cloudwebrtc.webrtc.FlutterWebRTCPlugin
 import com.cloudwebrtc.webrtc.OrientationAwareScreenCapturer
@@ -51,6 +57,20 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
+    /** A stream chosen in a notification while the app is open. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeStream()?.let { channel?.invokeMethod("openStream", it) }
+    }
+
+    private fun takeStream(): Int? {
+        // Android gives the old intent again when it opens the app from the list of recent ones.
+        val stream = intent.getIntExtra(STREAM, 0).takeIf { it != 0 && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
+        intent.removeExtra(STREAM)
+        return stream
+    }
+
     private fun stopSharing() {
         channel?.invokeMethod("stopSharing", null)
     }
@@ -72,6 +92,16 @@ class MainActivity : FlutterActivity() {
                 result.success(null)
             }
             "moveToBack" -> result.success(moveTaskToBack(true))
+            "takeStream" -> result.success(takeStream())
+            "askForNotices" -> askForNotices(result)
+            "startNotices" -> {
+                NoticeService.start(this, call.arguments as String)
+                result.success(null)
+            }
+            "stopNotices" -> {
+                NoticeService.stop(this)
+                result.success(null)
+            }
             "installUpdate" -> updater.install(call.arguments as String, result)
             else -> result.notImplemented()
         }
@@ -87,13 +117,39 @@ class MainActivity : FlutterActivity() {
             result.success(withSound && DeviceSound.isSupported &&
                 checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
         }
+        ask(wanted, answer)
+    }
+
+    private fun ask(wanted: List<String>, answer: () -> Unit) {
         if (wanted.isEmpty() || asked != null) return answer()
         asked = answer
-        requestPermissions(wanted.toTypedArray(), ASK_TO_SHARE)
+        requestPermissions(wanted.toTypedArray(), ASK)
+    }
+
+    /** Answers whether notifications can be shown. Then asks Android not to end the app in the background. */
+    private fun askForNotices(result: MethodChannel.Result) {
+        val wanted = if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
+        ask(wanted.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
+            val allowed = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+            if (allowed) askForBackground()
+            result.success(allowed)
+        }
+    }
+
+    // The app is not in Google Play, whose rules this check is about.
+    @SuppressLint("BatteryLife")
+    private fun askForBackground() {
+        if (getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
+        try {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        } catch (error: RuntimeException) {
+            // Some phones have no such question.
+            android.util.Log.w("SATR", "Cannot ask to work in the background", error)
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        if (requestCode != ASK_TO_SHARE) return super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != ASK) return super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         val answer = asked
         asked = null
         answer?.invoke()
@@ -176,7 +232,9 @@ class MainActivity : FlutterActivity() {
         throw NoSuchFieldException(name)
     }
 
-    private companion object {
-        const val ASK_TO_SHARE = 71
+    companion object {
+        /** The stream to open, in the intent of a notification. */
+        const val STREAM = "stream"
+        private const val ASK = 71
     }
 }

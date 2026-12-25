@@ -6,6 +6,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'api.dart';
 import 'device.dart';
+import 'notices.dart';
 import 'presence.dart';
 import 'share.dart';
 import 'share_dialog.dart';
@@ -64,6 +65,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   DateTime? _checkedUpdate;
   String _shareError = '';
 
+  /// Whether the person wants notices about streams. Null until it is known.
+  bool? _notices;
+  bool _askedAboutNotices = false;
+  final _news = LiveNews();
+
   @override
   void initState() {
     super.initState();
@@ -76,7 +82,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _updatePresence();
         if (!hidden) unawaited(_askToUpdate());
       },
+      onOpen: _openFromNotice,
     );
+    unawaited(_startNotices());
     WidgetsBinding.instance.addObserver(this);
     _resume();
     _updatePresence();
@@ -126,6 +134,97 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(_load());
   }
 
+  Future<void> _startNotices() async {
+    final saved = await readNotices();
+    if (!mounted) return;
+    setState(() => _notices = saved ?? (isComputer ? true : null));
+    if (isComputer) return;
+    if (saved == true) await startNotices(widget.api.server);
+    final stream = await takeOpenedStream();
+    if (stream != null) await _openFromNotice(stream);
+  }
+
+  /// A phone asks once, because the notices need permissions there.
+  Future<void> _askAboutNotices() async {
+    if (isComputer || _askedAboutNotices || _notices != null) return;
+    _askedAboutNotices = true;
+    try {
+      if (await readNotices() != null || !await widget.api.hasNews()) return;
+    } on ApiException {
+      _askedAboutNotices = false;
+      return;
+    }
+    if (!mounted) return;
+    if (ModalRoute.of(context)?.isCurrent != true) {
+      _askedAboutNotices = false;
+      return;
+    }
+    final on = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Powiadomienia o streamach'),
+        content: const Text('Telefon da znać, gdy ktoś zacznie nadawać, także przy zamkniętej aplikacji. Android zapyta o zgodę na powiadomienia i na działanie w tle.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Nie teraz')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Włącz powiadomienia')),
+        ],
+      ),
+    );
+    // A tap next to the dialog is no answer, so the question comes back after the next start.
+    if (on != null && mounted) await _setNotices(on);
+  }
+
+  Future<void> _setNotices(bool on) async {
+    var message = on ? 'Powiadomienia o streamach są włączone.' : 'Powiadomienia o streamach są wyłączone.';
+    var enabled = on;
+    if (!isComputer) {
+      try {
+        if (!on) {
+          await stopNotices();
+        } else if (!await widget.api.hasNews()) {
+          enabled = false;
+          message = 'Powiadomienia wymagają strony w wersji 1.9.0 lub nowszej.';
+        } else if (!await askForNotices()) {
+          enabled = false;
+          message = 'Zezwól SATR na powiadomienia w ustawieniach telefonu i włącz je ponownie.';
+        } else {
+          await startNotices(widget.api.server);
+        }
+      } on SignedOutException catch (error) {
+        return widget.onSignedOut(notice: error.message);
+      } on ApiException catch (error) {
+        enabled = false;
+        message = error.message;
+      }
+    }
+    await saveNotices(enabled);
+    if (!mounted) return;
+    setState(() => _notices = enabled);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// On a phone: shows the stream chosen in a notification.
+  Future<void> _openFromNotice(int id) async {
+    if (!mounted || _watchedStream == id) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    try {
+      final stream = (await widget.api.streams()).where((stream) => stream.id == id && stream.isLive).firstOrNull;
+      if (!mounted) return;
+      if (stream != null) return await _watch(stream);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ten stream już się skończył.')));
+    } on ApiException {
+      // The list behind shows what is wrong.
+    }
+  }
+
+  void _tellNews(List<LiveStream> live, Account account) {
+    if (!isComputer) return;
+    final (:started, :ended) = _news.update(live);
+    List<LiveStream> ofOthers(List<LiveStream> streams) => streams.where((stream) => stream.ownerId != account.id).toList();
+    final notice = describeNews(ofOthers(started), ofOthers(ended));
+    if (notice != null && _notices == true) unawaited(showNotice(title: notice.title, text: notice.text, quiet: notice.quiet));
+  }
+
   Future<void> _load() async {
     unawaited(_checkUpdate());
     try {
@@ -137,6 +236,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _account = account;
         _error = '';
       });
+      _tellNews(_streams!, account);
+      unawaited(_askAboutNotices());
     } on SignedOutException catch (error) {
       if (mounted) widget.onSignedOut(notice: error.message);
     } on ApiException catch (error) {
@@ -256,6 +357,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -273,6 +375,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               onTap: () {
                 Navigator.of(context).pop();
                 unawaited(_checkUpdateNow());
+              },
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.notifications_outlined),
+              title: const Text('Powiadomienia o streamach'),
+              subtitle: Text(isComputer ? 'Także gdy okno jest zamknięte, a SATR działa przy zegarze' : 'Także przy zamkniętej aplikacji'),
+              value: _notices ?? false,
+              onChanged: (on) {
+                Navigator.of(context).pop();
+                unawaited(_setNotices(on));
               },
             ),
             if (!isComputer)
@@ -361,7 +473,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, index) => index == 0
                       ? Text('Na żywo', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700))
-                      : _StreamTile(stream: streams[index - 1], photo: widget.api.resolve(streams[index - 1].ownerAvatar), onTap: () => _watch(streams[index - 1])),
+                      : _StreamTile(stream: streams[index - 1], api: widget.api, onTap: () => _watch(streams[index - 1])),
                 ),
         ),
       ),
@@ -516,12 +628,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   for (final stream in choices)
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
-                      child: _StreamChip(
-                        stream: stream,
-                        photo: widget.api.resolve(stream.ownerAvatar),
-                        selected: _open.any((item) => item.id == stream.id),
-                        onTap: () => _toggle(stream),
-                      ),
+                      child: _StreamChip(stream: stream, api: widget.api, selected: _open.any((item) => item.id == stream.id), onTap: () => _toggle(stream)),
                     ),
                 ],
               ),
@@ -547,9 +654,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 }
 
 class _StreamChip extends StatelessWidget {
-  const _StreamChip({required this.stream, required this.photo, required this.selected, required this.onTap});
+  const _StreamChip({required this.stream, required this.api, required this.selected, required this.onTap});
   final LiveStream stream;
-  final String photo;
+  final Api api;
   final bool selected;
   final VoidCallback onTap;
 
@@ -577,8 +684,8 @@ class _StreamChip extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 8,
                 children: [
-                  Avatar(name: stream.ownerName.isEmpty ? stream.name : stream.ownerName, photo: photo, color: stream.ownerColor, size: 26),
-                  if (stream.serverName.isNotEmpty) ServerIcon(icon: stream.serverIcon, name: stream.serverName, size: 20),
+                  Avatar(name: stream.ownerName.isEmpty ? stream.name : stream.ownerName, photo: api.resolve(stream.ownerAvatar), color: stream.ownerColor, size: 26),
+                  if (stream.serverName.isNotEmpty) ServerIcon(stream: stream, api: api, size: 20),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 180),
                     child: Text(
@@ -599,9 +706,9 @@ class _StreamChip extends StatelessWidget {
 }
 
 class _StreamTile extends StatelessWidget {
-  const _StreamTile({required this.stream, required this.photo, required this.onTap});
+  const _StreamTile({required this.stream, required this.api, required this.onTap});
   final LiveStream stream;
-  final String photo;
+  final Api api;
   final VoidCallback onTap;
 
   @override
@@ -621,7 +728,7 @@ class _StreamTile extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           child: Row(
             children: [
-              Avatar(name: stream.ownerName.isEmpty ? stream.name : stream.ownerName, photo: photo, color: stream.ownerColor),
+              Avatar(name: stream.ownerName.isEmpty ? stream.name : stream.ownerName, photo: api.resolve(stream.ownerAvatar), color: stream.ownerColor),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -644,7 +751,7 @@ class _StreamTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              if (stream.serverName.isNotEmpty) ServerIcon(icon: stream.serverIcon, name: stream.serverName, size: 28),
+              if (stream.serverName.isNotEmpty) ServerIcon(stream: stream, api: api, size: 28),
               const SizedBox(width: 12),
               const DecoratedBox(
                 decoration: BoxDecoration(color: liveColor, shape: BoxShape.circle),

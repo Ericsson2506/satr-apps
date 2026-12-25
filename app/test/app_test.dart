@@ -4,10 +4,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:satr/api.dart';
 import 'package:satr/home_page.dart';
 import 'package:satr/login_page.dart';
+import 'package:satr/notices.dart';
 import 'package:satr/ome_player.dart';
 import 'package:satr/share.dart';
 import 'package:satr/stream_grid.dart';
@@ -16,6 +18,7 @@ import 'package:satr/tv_scanner_page.dart';
 import 'package:satr/update.dart';
 import 'package:satr/version.dart';
 import 'package:satr/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Api apiWith(Map<String, Object> answers, {int status = 200}) => Api(
   server: 'https://example.com',
@@ -25,6 +28,18 @@ Api apiWith(Map<String, Object> answers, {int status = 200}) => Api(
     return http.Response.bytes(utf8.encode(jsonEncode(answers[request.url.path] ?? {})), status);
   }),
 );
+
+LiveStream live(int id, {String owner = 'Ola'}) => LiveStream.fromJson({'id': id, 'name': 'Stream $id', 'is_active': true, 'owner_display_name': owner});
+
+/// Stands in for the phone and collects what the app asks it for.
+List<String> mockPhone(WidgetTester tester) {
+  final calls = <String>[];
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('satr/phone'), (call) async {
+    calls.add(call.arguments == null ? call.method : '${call.method} ${call.arguments}');
+    return call.method == 'askForNotices' ? true : null;
+  });
+  return calls;
+}
 
 void main() {
   test('the signalling address keeps the stream and carries the token', () {
@@ -163,7 +178,93 @@ void main() {
     }
   });
 
+  test('streams that start and end are news, but not the first ones', () {
+    final news = LiveNews();
+    ({List<int> started, List<int> ended}) update(List<int> ids) {
+      final (:started, :ended) = news.update([for (final id in ids) live(id)]);
+      return (started: [for (final stream in started) stream.id], ended: [for (final stream in ended) stream.id]);
+    }
+
+    void expectNews(List<int> now, {List<int> started = const [], List<int> ended = const []}) {
+      final result = update(now);
+      expect(result.started, started, reason: 'started in $now');
+      expect(result.ended, ended, reason: 'ended in $now');
+    }
+
+    expectNews([1]);
+    expectNews([1, 2], started: [2]);
+    expectNews([2]);
+    expectNews([1, 2]); // Missing once is not an end.
+    expectNews([2]);
+    expectNews([2], ended: [1]);
+    expectNews([2]);
+    expectNews([1, 2], started: [1]);
+  });
+
+  test('a notice says who streams', () {
+    expect(describeNews([], []), isNull);
+    expect(describeNews([live(1)], [live(2)]), (title: 'Ola nadaje na żywo', text: 'Stream 1', quiet: false));
+    expect(describeNews([live(1, owner: '')], []), (title: 'Nowy stream', text: 'Stream 1', quiet: false));
+    expect(describeNews([live(1), live(2, owner: '')], []), (title: 'Nowe streamy', text: 'Ola: Stream 1\nStream 2', quiet: false));
+    expect(describeNews([], [live(1)]), (title: 'Koniec streamu', text: 'Ola: Stream 1', quiet: true));
+  });
+
+  testWidgets('the icon of a server looks like on the site', (tester) async {
+    Future<void> show(Map<String, Object?> json) => tester.pumpWidget(
+      MaterialApp(
+        home: ServerIcon(stream: LiveStream.fromJson({'id': 1, 'server_name': 'S', ...json}), api: apiWith({})),
+      ),
+    );
+    await show({'server_icon': 'e'});
+    expect(find.text('E'), findsOneWidget, reason: 'a site before 1.9.0');
+    await show({
+      'server_icon': 'i1',
+      'server_look': {'text': 'D1', 'symbol': null, 'image_url': null, 'color': '#c2255c'},
+    });
+    expect(find.text('D1'), findsOneWidget);
+    await show({
+      'server_look': {'text': null, 'symbol': null, 'image_url': '/uploads/avatars/icon.webp', 'color': null},
+    });
+    expect((tester.widget<Image>(find.byType(Image)).image as NetworkImage).url, 'https://example.com/uploads/avatars/icon.webp');
+    await show({'server_icon': 'i2'});
+    expect(find.byIcon(Icons.dns_outlined), findsOneWidget);
+  });
+
+  testWidgets('a phone asks once about notices', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final calls = mockPhone(tester);
+    Future<void> open() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomePage(
+            key: UniqueKey(),
+            api: apiWith({
+              '/api/streams': [],
+              '/api/live': {'streams': []},
+              '/api/devices/me': {'name': 'Ola', 'username': 'ola'},
+            }),
+            onSignedOut: ({String notice = ''}) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 3));
+    }
+
+    await open();
+    await tester.tap(find.text('Włącz powiadomienia'));
+    await tester.pumpAndSettle();
+    expect(calls, containsAllInOrder(['askForNotices', 'startNotices https://example.com']));
+    expect(find.text('Powiadomienia o streamach są włączone.'), findsOneWidget);
+    calls.clear();
+    await open();
+    expect(find.text('Włącz powiadomienia'), findsNothing);
+    expect(calls, contains('startNotices https://example.com'));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('only live streams are listed', (tester) async {
+    SharedPreferences.setMockInitialValues({'notices': false});
+    mockPhone(tester);
     final api = apiWith({
       '/api/streams': [
         {'id': 1, 'name': 'Wieczorne granie', 'stream_url': 'wss://x/app/a', 'is_active': true, 'owner_display_name': 'Żaneta', 'server_name': 'S', 'server_icon': 'oracle'},

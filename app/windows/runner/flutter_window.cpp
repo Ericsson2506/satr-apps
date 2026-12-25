@@ -91,6 +91,7 @@ void FlutterWindow::OnMethodCall(
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   const auto* flag = std::get_if<bool>(call.arguments());
   const auto* text = std::get_if<std::string>(call.arguments());
+  const auto* notice = std::get_if<flutter::EncodableMap>(call.arguments());
   if (call.method_name() == "setFullScreen" && flag) {
     SetFullScreen(*flag);
     result->Success();
@@ -103,6 +104,22 @@ void FlutterWindow::OnMethodCall(
     PostMessageW(GetHandle(), kQuitMessage, 0, 0);
   } else if (call.method_name() == "showWindow") {
     Reveal();
+    result->Success();
+  } else if (call.method_name() == "showNotice" && notice) {
+    const auto value = [notice](const char* key) {
+      const auto found = notice->find(flutter::EncodableValue(key));
+      const auto* found_text = found == notice->end()
+                                   ? nullptr
+                                   : std::get_if<std::string>(&found->second);
+      return found_text ? ToWide(*found_text) : std::wstring();
+    };
+    const auto quiet = notice->find(flutter::EncodableValue("quiet"));
+    // In front, the window shows the news itself.
+    if (tray_ && GetForegroundWindow() != GetHandle()) {
+      ShowNotice(value("title"), value("text"),
+                 quiet != notice->end() &&
+                     quiet->second == flutter::EncodableValue(true));
+    }
     result->Success();
   } else if (call.method_name() == "setTitle" && text) {
     SetWindowTextW(GetHandle(), ToWide(*text).c_str());
@@ -142,7 +159,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     return 0;
   }
   if (message == kTrayMessage) {
-    if (LOWORD(lparam) == WM_LBUTTONUP) {
+    if (LOWORD(lparam) == WM_LBUTTONUP ||
+        LOWORD(lparam) == NIN_BALLOONUSERCLICK) {
       Reveal();
     } else if (LOWORD(lparam) == WM_RBUTTONUP) {
       ShowTrayMenu();
@@ -282,14 +300,21 @@ void FlutterWindow::Hide() {
     return;
   }
   told_about_tray_ = true;
+  ShowNotice(sharing_ ? L"Nadal udost\u0119pniasz ekran"
+                      : L"SATR dzia\u0142a dalej",
+             L"Ikona SATR jest przy zegarze. Je\u015bli jej nie wida\u0107, "
+             L"kliknij strza\u0142k\u0119 ^ i przeci\u0105gnij j\u0105 na pasek.",
+             false);
+}
+
+void FlutterWindow::ShowNotice(const std::wstring& title,
+                               const std::wstring& text, bool quiet) {
   NOTIFYICONDATAW note = icon_;
   note.uFlags = NIF_INFO;
-  note.dwInfoFlags = NIIF_USER;
-  wcscpy_s(note.szInfoTitle, sharing_ ? L"Nadal udost\u0119pniasz ekran"
-                                      : L"SATR dzia\u0142a dalej");
-  wcscpy_s(note.szInfo,
-           L"Ikona SATR jest przy zegarze. Je\u015bli jej nie wida\u0107, "
-           L"kliknij strza\u0142k\u0119 ^ i przeci\u0105gnij j\u0105 na pasek.");
+  note.dwInfoFlags = NIIF_USER | (quiet ? NIIF_NOSOUND : 0);
+  // Names can be longer than Windows takes.
+  wcsncpy_s(note.szInfoTitle, title.c_str(), _TRUNCATE);
+  wcsncpy_s(note.szInfo, text.c_str(), _TRUNCATE);
   Shell_NotifyIconW(NIM_MODIFY, &note);
 }
 

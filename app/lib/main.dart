@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'device.dart';
 import 'home_page.dart';
 import 'login_page.dart';
 import 'stream_window.dart';
@@ -55,6 +58,7 @@ class _SatrAppState extends State<SatrApp> {
   }
 
   void _signOut({String notice = ''}) {
+    if (!isComputer) unawaited(stopNotices());
     widget.preferences.remove(_tokenKey);
     setState(() {
       widget.api.token = null;

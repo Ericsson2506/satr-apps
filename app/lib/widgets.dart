@@ -131,38 +131,61 @@ class PeopleList extends StatelessWidget {
   }
 }
 
-const _letterServers = {'e': Color(0xff1971c2), 'p': Color(0xff6741d9), 'b': Color(0xff2b8a3e), 'a': Color(0xffc2410c), 's': Color(0xff0b7285)};
+const _wihe = '/logo-wihe.svg';
+
+/// The icons of sites before 1.9.0, by their names.
+const _firstLooks = {
+  'oracle': ServerLook(symbol: 'oracle', color: '#c74634'),
+  'e': ServerLook(text: 'E', color: '#1971c2'),
+  'p': ServerLook(text: 'P', color: '#6741d9'),
+  'b': ServerLook(text: 'B', color: '#267a36'),
+  'a': ServerLook(text: 'A', color: '#c2410c'),
+  's': ServerLook(text: 'S', color: '#0b7285'),
+  'wihe': ServerLook(image: _wihe),
+};
 
 /// The icon of the server a stream goes through, the same as on the site.
 class ServerIcon extends StatelessWidget {
-  const ServerIcon({super.key, required this.icon, required this.name, this.size = 24});
-  final String icon;
+  ServerIcon({super.key, required LiveStream stream, required Api api, this.size = 24})
+    : name = stream.serverName,
+      look = stream.serverLook ?? _firstLooks[stream.serverIcon] ?? const ServerLook(),
+      image = api.resolve(stream.serverLook?.image ?? '');
   final String name;
+  final ServerLook look;
+  final String image;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final letter = _letterServers[icon];
-    final Widget child = switch (icon) {
-      'wihe' => Image.asset('assets/wihe.png', width: size, height: size),
-      'oracle' => Container(
+    final hasImage = look.image.isNotEmpty;
+    final background = hasImage ? null : parseColor(look.color) ?? const Color(0xff495057);
+    final front = background == null ? null : textOn(background);
+    final Widget child = switch (look) {
+      // The app cannot draw SVG, so this one is inside it.
+      _ when look.image == _wihe => Image.asset('assets/wihe.png', width: size, height: size),
+      _ when hasImage => Image.network(
+        image,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) => Icon(Icons.dns_outlined, size: size * .66),
+      ),
+      _ when look.symbol == 'oracle' => Container(
         width: size * .68,
         height: size * .46,
         decoration: BoxDecoration(
-          border: Border.all(color: Colors.white, width: size * .09),
+          border: Border.all(color: front!, width: size * .09),
           borderRadius: BorderRadius.circular(size),
         ),
       ),
-      _ when letter != null => Text(
-        icon.toUpperCase(),
-        style: TextStyle(color: Colors.white, fontSize: size * .62, fontWeight: FontWeight.w700, height: 1),
+      _ when look.symbol.isEmpty && look.text.isNotEmpty => Text(
+        look.text,
+        maxLines: 1,
+        // The icon has a fixed size, also with large text in the settings of the phone.
+        textScaler: TextScaler.noScaling,
+        style: TextStyle(color: front, fontSize: size * (look.text.length > 1 ? .5 : .62), fontWeight: FontWeight.w700, height: 1),
       ),
-      _ => Icon(Icons.dns_outlined, color: Colors.white, size: size * .66),
-    };
-    final background = switch (icon) {
-      'wihe' => null,
-      'oracle' => const Color(0xffc74634),
-      _ => letter ?? const Color(0xff495057),
+      _ => Icon(Icons.dns_outlined, color: front, size: size * .66),
     };
     return Semantics(
       label: 'Serwer: $name',
@@ -171,6 +194,7 @@ class ServerIcon extends StatelessWidget {
         width: size,
         height: size,
         alignment: Alignment.center,
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(size * .22)),
         child: child,
       ),

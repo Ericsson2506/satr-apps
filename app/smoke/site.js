@@ -1,10 +1,13 @@
 // Stands in for the site: one account, two live streams, every login is approved at once, and sharing the screen is allowed.
+// After POST /test/live one more stream is live, and after the next one it is not.
 // After POST /test/offer it offers the files of UPDATE_ANDROID and UPDATE_WINDOWS as a new version.
 const http = require('node:http');
 const fs = require('node:fs');
 
 const updates = { android: process.env.UPDATE_ANDROID, windows: process.env.UPDATE_WINDOWS };
 let offered = false;
+// The site answers at once when this changes.
+let extra = false;
 
 const stream = {
     id: 1,
@@ -15,6 +18,7 @@ const stream = {
     owner_color: '#1098ad',
     server_name: 'Test',
     server_icon: 'wihe',
+    server_look: { image_url: '/logo-wihe.svg' },
 };
 
 const answers = {
@@ -26,14 +30,39 @@ const answers = {
     'GET /api/ome/servers': [{ id: 1, name: 'Test', ip: process.env.STREAM_HOST || '10.0.2.2', port_ws: 3333, port_wss: 0 }],
     'POST /api/streams': { id: 3 },
     'DELETE /api/streams/3': { success: true },
-    'GET /api/streams': [stream, { ...stream, id: 2, name: 'Drugi', owner_display_name: 'Kuba', owner_color: '#c2410c' }],
+    'GET /api/streams': [stream, { ...stream, id: 2, name: 'Drugi', server_icon: 'i1', server_look: { text: 'D1', color: '#c2255c' }, owner_display_name: 'Kuba', owner_color: '#c2410c' }],
     'POST /api/presence': { users: [{ userId: 1, displayName: 'Ola', avatarUrl: '', color: '#1098ad' }, { userId: 2, displayName: 'Kuba', avatarUrl: '', color: '#c2410c' }] },
     'GET /api/streams/1/viewers': { viewers: [{ userId: 2, displayName: 'Kuba', avatarUrl: '', color: '#c2410c' }] },
     'GET /api/streams/2/viewers': { viewers: [] },
     'POST /api/ome/token': { token: 'playback' },
 };
 
+const listed = () => [...answers['GET /api/streams'], ...(extra ? [{ ...stream, id: 5, name: 'Nowy', owner_display_name: 'Ewa', created_by: 9 }] : [])];
+
+/** Like the site: waits until the live streams are other than the known ones. */
+function answerLive(url, response) {
+    const known = url.searchParams.get('known');
+    const deadline = Date.now() + Number(url.searchParams.get('wait') ?? 0) * 1000;
+    const check = () => {
+        const ids = listed().map((item) => item.id).join();
+        if (known === ids && Date.now() < deadline) return;
+        clearInterval(timer);
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({ streams: listed().map((item) => ({ id: item.id, name: item.name, owner: item.owner_display_name, own: false })) }));
+    };
+    const timer = setInterval(check, 500);
+    response.on('close', () => clearInterval(timer));
+}
+
 http.createServer((request, response) => {
+    if (request.url === '/test/live') {
+        extra = !extra;
+        return response.end();
+    }
+    if (request.url.startsWith('/api/live')) {
+        console.log(request.method, request.url, 200);
+        return answerLive(new URL(request.url, 'http://site'), response);
+    }
     if (request.url === '/test/offer') {
         offered = true;
         return response.end();
@@ -49,7 +78,7 @@ http.createServer((request, response) => {
         return fs.createReadStream(file).pipe(response);
     }
     const apps = Object.entries(updates).filter(([, path]) => offered && path).map(([platform, path]) => ({ platform, version: '99.0.0', size: fs.statSync(path).size }));
-    const answer = request.url === '/api/apps' ? apps : answers[`${request.method} ${request.url}`];
+    const answer = request.url === '/api/apps' ? apps : `${request.method} ${request.url}` === 'GET /api/streams' ? listed() : answers[`${request.method} ${request.url}`];
     console.log(request.method, request.url, answer ? 200 : 404);
     response.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify(answer ?? {}));

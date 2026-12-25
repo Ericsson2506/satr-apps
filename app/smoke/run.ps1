@@ -152,6 +152,14 @@ Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
 Save-Screen 'tray' | Out-Null
 if ([Native]::IsWindowVisible($window)) { throw 'FAILED: the window did not hide' }
+# A hidden app tells about streams. The notices are checked in the pictures.
+Invoke-WebRequest -Method Post http://127.0.0.1:4004/test/live | Out-Null
+Start-Sleep 8
+Save-Screen 'notice-started' | Out-Null
+Invoke-WebRequest -Method Post http://127.0.0.1:4004/test/live | Out-Null
+Start-Sleep 13
+Save-Screen 'notice-ended' | Out-Null
+Assert-Running 'after the notices'
 # Another start brings it back.
 $second = Start-Process $App -PassThru
 Start-Sleep 4

@@ -8,6 +8,13 @@ Aplikacje do oglądania streamów z [SATR](https://github.com/Ericsson2506/satr-
 | [Windows](app) | `satr-<wersja>-setup.exe` | Gotowa |
 | [webOS](webos-test) (telewizory LG) | `satr-<wersja>-webos-test.ipk` | Tylko test, sprawdza, co obsługuje telewizor |
 
+## Powiadomienia
+
+Aplikacje dają znać, gdy ktoś zaczyna lub kończy stream. Wyłącza się je w menu konta.
+
+- **Android** czeka na streamy także przy zamkniętej aplikacji i po ponownym uruchomieniu telefonu. Wymaga strony w wersji 1.9.0 lub nowszej. Bez usług Google telefon musi mieć stałe, ciche powiadomienie, które można ukryć w ustawieniach Androida (kategoria „Czekanie na streamy”).
+- **Windows** powiadamia, dopóki SATR działa przy zegarze.
+
 ## Nowe wydanie
 
 1. Podnieś `version` w `app/pubspec.yaml` i wyślij zmiany na `main`.

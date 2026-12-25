@@ -22,6 +22,11 @@ class SignedOutException extends ApiException {
   const SignedOutException() : super('To urządzenie zostało wylogowane.');
 }
 
+/// Also what sites say to questions from apps newer than they are.
+class NotFoundException extends ApiException {
+  const NotFoundException() : super('Strona nie ma tego, czego szuka aplikacja. Może być starsza od niej.');
+}
+
 class LiveStream {
   const LiveStream({
     required this.id,
@@ -33,6 +38,7 @@ class LiveStream {
     required this.ownerColor,
     required this.serverName,
     required this.serverIcon,
+    this.serverLook,
     this.ownerId = 0,
   });
 
@@ -45,7 +51,8 @@ class LiveStream {
       ownerAvatar = '',
       ownerColor = '',
       serverName = '',
-      serverIcon = '';
+      serverIcon = '',
+      serverLook = null;
 
   factory LiveStream.fromJson(Map<String, dynamic> json) {
     String text(String key) => json[key]?.toString() ?? '';
@@ -59,6 +66,7 @@ class LiveStream {
       ownerColor: text('owner_color'),
       serverName: text('server_name'),
       serverIcon: text('server_icon'),
+      serverLook: json['server_look'] is Map<String, dynamic> ? ServerLook.fromJson(json['server_look'] as Map<String, dynamic>) : null,
       ownerId: (json['created_by'] as num?)?.toInt() ?? 0,
     );
   }
@@ -72,6 +80,9 @@ class LiveStream {
   final String ownerColor;
   final String serverName;
   final String serverIcon;
+
+  /// Sites before 1.9.0 give only the name of the icon.
+  final ServerLook? serverLook;
   final int ownerId;
 
   /// The name OvenMediaEngine knows the stream by.
@@ -79,6 +90,23 @@ class LiveStream {
     final segments = Uri.parse(url).pathSegments.where((part) => part.isNotEmpty);
     return segments.isEmpty ? '' : segments.last;
   }
+}
+
+/// The icon of a server: a picture, a symbol or a text, the first one it has.
+class ServerLook {
+  const ServerLook({this.image = '', this.symbol = '', this.text = '', this.color = ''});
+
+  factory ServerLook.fromJson(Map<String, dynamic> json) => ServerLook(
+    image: json['image_url']?.toString() ?? '',
+    symbol: json['symbol']?.toString() ?? '',
+    text: json['text']?.toString() ?? '',
+    color: json['color']?.toString() ?? '',
+  );
+
+  final String image;
+  final String symbol;
+  final String text;
+  final String color;
 }
 
 /// Whether this computer may share its screen. [login] means that it only has to sign in again.
@@ -144,6 +172,9 @@ class Api {
   final http.Client _client;
   String? token;
 
+  /// The address of the site, without a slash at the end.
+  String get server => _server.origin;
+
   /// Photos have addresses without the site, such as /uploads/avatars/1.webp.
   String resolve(String address) => address.isEmpty ? '' : _server.resolve(address).toString();
 
@@ -164,6 +195,7 @@ class Api {
       throw const ApiException('Brak połączenia ze stroną. Sprawdź internet.');
     }
     if (response.statusCode == 401) throw const SignedOutException();
+    if (response.statusCode == 404) throw const NotFoundException();
     if (response.statusCode == 403) throw const ApiException('Nie masz do tego dostępu.');
     if (response.statusCode == 429) throw const ApiException('Za dużo prób logowania naraz. Spróbuj za kilka minut.');
     if (response.statusCode != 200) throw ApiException('Strona odpowiedziała błędem ${response.statusCode}. Spróbuj ponownie za chwilę.');
@@ -200,6 +232,16 @@ class Api {
   Future<void> signOut() => _send('DELETE', '/api/devices/me');
 
   Future<List<LiveStream>> streams() async => [for (final json in await _send('GET', '/api/streams') as List) LiveStream.fromJson(json as Map<String, dynamic>)];
+
+  /// Whether a phone can wait for news about streams. Sites before 1.9.0 have no place for that.
+  Future<bool> hasNews() async {
+    try {
+      await _send('GET', '/api/live');
+      return true;
+    } on NotFoundException {
+      return false;
+    }
+  }
 
   Future<String> playbackToken(String streamKey) async {
     final json = await _send('POST', '/api/ome/token', {'streamName': streamKey, 'mode': 'playback'}) as Map<String, dynamic>;
