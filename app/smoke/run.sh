@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opens a stream on an Android emulator and checks that the picture moves.
+# Opens a stream and the TV scanner on an Android emulator and checks that both keep working.
 set -u
 app=pl.wnryba.satr
 
@@ -59,4 +59,11 @@ adb shell am start -n "$app/.MainActivity"
 sleep 8
 [ "$(adb shell pidof "$app")" = "$process" ] || fail 'the app closed after coming back to it'
 shot resumed
+adb shell input keyevent KEYCODE_BACK
+adb shell pm grant "$app" android.permission.CAMERA
+tap 'Konto' || fail 'no way back to the list'
+tap 'Zaloguj telewizor' || fail 'no scanner in the account menu'
+sleep 6
+[ "$(adb shell pidof "$app")" = "$process" ] || fail 'the app closed after opening the scanner'
+shot scanner
 echo PASSED

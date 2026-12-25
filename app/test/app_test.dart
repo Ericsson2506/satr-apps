@@ -8,6 +8,7 @@ import 'package:satr/api.dart';
 import 'package:satr/home_page.dart';
 import 'package:satr/login_page.dart';
 import 'package:satr/ome_player.dart';
+import 'package:satr/tv_scanner_page.dart';
 import 'package:satr/widgets.dart';
 
 Api apiWith(Map<String, Object> answers, {int status = 200}) => Api(
@@ -49,6 +50,24 @@ void main() {
 
   test('a refused key means signed out', () {
     expect(apiWith({}, status: 401).streams(), throwsA(isA<SignedOutException>()));
+  });
+
+  test('only codes from a TV signing in to this site are opened', () {
+    final site = Uri.parse('https://example.com/tv');
+    expect(tvLoginPage('https://example.com/tv?code=KTPM-RXQD', site).toString(), 'https://example.com/tv?code=KTPM-RXQD');
+    for (final other in [
+      null,
+      '',
+      'KTPM-RXQD',
+      'https://example.com/tv',
+      'https://example.com/settings?code=A',
+      'https://evil.com/tv?code=KTPM-RXQD',
+      'http://example.com/tv?code=KTPM-RXQD',
+      'https://example.com@evil.com/tv?code=A',
+      'mailto:a@example.com',
+    ]) {
+      expect(tvLoginPage(other, site), isNull, reason: '$other');
+    }
   });
 
   testWidgets('only live streams are listed', (tester) async {

@@ -22,6 +22,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle
       - name: Install Flutter
         run: |
           git clone --quiet --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
@@ -53,6 +54,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle
       - name: Install Flutter
         run: |
           git clone --quiet --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
@@ -61,7 +63,7 @@ jobs:
       - name: Start the test stream
         run: |
           sudo apt-get install -y -q ffmpeg > /dev/null
-          docker run -d --name ome --network host -e OME_HOST_IP=10.0.2.2 airensoft/ovenmediaengine:0.21.3
+          docker run -d --name ome --network host -e OME_HOST_IP=10.0.2.2 airensoft/ovenmediaengine:latest
           nohup node smoke/site.js > site.log 2>&1 &
           sleep 5
           nohup ffmpeg -loglevel warning -re -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=440:sample_rate=48000 \
@@ -77,4 +79,4 @@ jobs:
           working-directory: app
           script: bash smoke/run.sh
       - if: always()
-        run: cat site.log ffmpeg.log; docker logs ome 2>&1 | tail -40
+        run: cat site.log ffmpeg.log || true; docker logs ome 2>&1 | tail -40

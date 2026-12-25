@@ -5,6 +5,7 @@ Natywna aplikacja we Flutterze. Obraz odtwarza przez WebRTC, bez przeglądarki w
 - logowanie przez stronę: przeglądarka otwiera się z gotowym kodem, a hasło nie trafia do aplikacji
 - lista streamów na żywo z ikonami osób i serwerów
 - odtwarzanie na pełnym ekranie, wyciszanie i powiększanie dwoma palcami
+- skaner kodu QR do logowania telewizora
 - po zerwaniu połączenia obraz wraca sam
 
 ## Instalacja

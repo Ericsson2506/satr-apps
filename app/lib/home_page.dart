@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'theme.dart';
+import 'tv_scanner_page.dart';
 import 'watch_page.dart';
 import 'widgets.dart';
 
@@ -97,6 +98,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 subtitle: Text(account.username),
               ),
             ListTile(
+              leading: const Icon(Icons.qr_code_scanner),
+              title: const Text('Zaloguj telewizor'),
+              subtitle: const Text('Zeskanuj kod QR z ekranu telewizora'),
+              onTap: () {
+                Navigator.of(context).pop();
+                unawaited(_scanTv());
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.logout),
               title: const Text('Wyloguj ten telefon'),
               onTap: () {
@@ -109,6 +119,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
     );
   }
+
+  Future<void> _scanTv() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TvScannerPage(api: widget.api)));
 
   Future<void> _signOut() async {
     try {
