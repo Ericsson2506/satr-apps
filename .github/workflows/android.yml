@@ -36,11 +36,19 @@ jobs:
           name: satr-android
           path: app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+      - run: flutter build apk --release --target-platform android-x64 --dart-define=SERVER=http://10.0.2.2:4004
+      - uses: actions/upload-artifact@v6
+        with:
+          name: satr-emulator
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 3
 
   # The same app on an emulator, with OvenMediaEngine and a test picture.
   emulator:
+    needs: apk
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -50,16 +58,12 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-java@v5
+      - uses: actions/download-artifact@v6
         with:
-          distribution: temurin
-          java-version: 17
-          cache: gradle
-      - name: Install Flutter
-        run: |
-          git clone --quiet --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
-          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
-      - run: flutter build apk --release --target-platform android-x64 --dart-define=SERVER=http://10.0.2.2:4004
+          name: satr-emulator
+          path: app
+      - name: Make room for the emulator
+        run: sudo rm -rf /usr/share/dotnet /usr/local/share/powershell /opt/ghc /usr/local/.ghcup /usr/share/swift && df -h / | tail -1
       - name: Start the test stream
         run: |
           sudo apt-get install -y -q ffmpeg > /dev/null

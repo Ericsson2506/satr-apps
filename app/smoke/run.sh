@@ -39,7 +39,7 @@ fail() {
     exit 1
 }
 
-adb install -r build/app/outputs/flutter-apk/app-release.apk
+adb install -r app-release.apk
 adb logcat -c
 adb shell am start -W -n "$app/.MainActivity"
 tap 'Otwórz stronę logowania' || fail 'no login page'
