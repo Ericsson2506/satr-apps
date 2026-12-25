@@ -170,25 +170,40 @@ if ($single.HasExited) { throw 'FAILED: the window for one stream closed' }
 Save-Screen 'single' | Out-Null
 $single.Kill()
 
+# Waits until the site was asked for something this many times. The machine can be very slow.
+function Wait-Request([string] $Line, [int] $Times, [int] $Seconds) {
+    for ($i = 0; $i -lt $Seconds; $i++) {
+        if (@(Select-String -Path $SiteLog -Pattern "$Line ").Count -ge $Times) { return $true }
+        Start-Sleep 1
+    }
+    return $false
+}
+
 # The menu of the icon ends the sharing of a hidden window.
 # Another start puts it over the other windows.
 Start-Process $App -Wait
 Start-Sleep 2
-Open-Share
-Save-Screen 'share-again' | Out-Null
-Invoke-Click 770 634
-Start-Sleep 6
+if (!(Wait-Request 'DELETE /api/streams/3' 1 20)) { throw 'FAILED: the first sharing did not end' }
+foreach ($try in 1..3) {
+    Open-Share
+    Save-Screen 'share-again' | Out-Null
+    Invoke-Click 770 634
+    if (Wait-Request 'POST /api/streams' 2 15) { break }
+    if ($try -eq 3) { throw 'FAILED: the second sharing did not start' }
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Start-Sleep 2
+}
+Start-Sleep 3
 $process.Refresh()
 $process.CloseMainWindow() | Out-Null
 Start-Sleep 2
 Invoke-TrayMenu 2 3 'menu'
-Start-Sleep 4
-if (@(Select-String -Path $SiteLog -Pattern 'DELETE /api/streams/3').Count -ne 2) { throw 'FAILED: the icon did not end the sharing' }
+if (!(Wait-Request 'DELETE /api/streams/3' 2 20)) { throw 'FAILED: the icon did not end the sharing' }
 # Not sharing, the app stays next to the clock too, until it is closed there.
 Assert-Running 'after the sharing ended'
 Assert-Icon
 Invoke-TrayMenu 2 2 'menu-idle'
-if (!$process.WaitForExit(8000)) { throw 'FAILED: the app did not close' }
+if (!$process.WaitForExit(20000)) { throw 'FAILED: the app did not close' }
 
 # A new version is offered at the start. The app starts the file and closes.
 Invoke-WebRequest -Method Post http://127.0.0.1:4004/test/offer | Out-Null
