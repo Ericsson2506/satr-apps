@@ -1,0 +1,37 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths: [app/**, .github/workflows/android.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build apk --release --target-platform android-arm,android-arm64
+      - uses: actions/upload-artifact@v6
+        with:
+          name: satr-android
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error

@@ -5,5 +5,5 @@ Aplikacje do oglądania streamów z [SATR](https://github.com/Ericsson2506/satr-
 | Platforma | Stan |
 | --- | --- |
 | webOS (telewizory LG) | [Aplikacja testowa](webos-test) sprawdza, co obsługuje telewizor |
-| Android | Planowana, Flutter |
+| Android | [Wersja testowa](app), Flutter |
 | Windows | Planowana, Flutter |

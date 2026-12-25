@@ -1,0 +1,90 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:satr/api.dart';
+import 'package:satr/home_page.dart';
+import 'package:satr/login_page.dart';
+import 'package:satr/ome_player.dart';
+import 'package:satr/widgets.dart';
+
+Api apiWith(Map<String, Object> answers, {int status = 200}) => Api(
+  server: 'https://example.com',
+  token: 'key',
+  client: MockClient((request) async {
+    expect(request.headers['Authorization'], 'Bearer key');
+    return http.Response.bytes(utf8.encode(jsonEncode(answers[request.url.path] ?? {})), status);
+  }),
+);
+
+void main() {
+  test('the signalling address keeps the stream and carries the token', () {
+    final url = signallingUrl('wss://example.com:3334/app/kuba', 'a+b/c=', 'relay');
+    expect(url.path, '/app/kuba');
+    expect(url.queryParameters, {'transport': 'relay', 't': 'a+b/c='});
+    expect(url.toString(), contains('t=a%2Bb%2Fc%3D'));
+    expect(signallingUrl('wss://example.com:3334/app/kuba', 'x', '').query, 't=x');
+  });
+
+  test('stereo is asked for once', () {
+    const sdp = 'a=rtpmap:111 opus/48000/2\r\na=fmtp:111 minptime=10;useinbandfec=1\r\na=mid:1\r\n';
+    final stereo = withStereo(sdp);
+    expect(stereo, contains('a=fmtp:111 minptime=10;useinbandfec=1;stereo=1\r\n'));
+    expect(withStereo(stereo), stereo);
+    expect(withStereo('a=rtpmap:96 H264/90000\r\n'), 'a=rtpmap:96 H264/90000\r\n');
+  });
+
+  test('attempts slow down, but not without end', () {
+    expect([for (var i = 0; i < 6; i++) retryDelay(i).inSeconds], [2, 4, 8, 15, 15, 15]);
+  });
+
+  test('colors that are not colors are ignored', () {
+    expect(parseColor('#1971c2'), const Color(0xff1971c2));
+    expect(parseColor(''), isNull);
+    expect(parseColor('red'), isNull);
+    expect(textOn(const Color(0xfffcc419)), Colors.black);
+  });
+
+  test('a refused key means signed out', () {
+    expect(apiWith({}, status: 401).streams(), throwsA(isA<SignedOutException>()));
+  });
+
+  testWidgets('only live streams are listed', (tester) async {
+    final api = apiWith({
+      '/api/streams': [
+        {'id': 1, 'name': 'Wieczorne granie', 'stream_url': 'wss://x/app/a', 'is_active': true, 'owner_display_name': 'Żaneta', 'server_name': 'S', 'server_icon': 'oracle'},
+        {'id': 2, 'name': 'Wyłączony', 'stream_url': 'wss://x/app/b', 'is_active': false},
+      ],
+      '/api/devices/me': {'name': 'Ola', 'username': 'ola'},
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(api: api, onSignedOut: ({String notice = ''}) {}),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Wieczorne granie'), findsOneWidget);
+    expect(find.text('Żaneta'), findsOneWidget);
+    expect(find.text('Wyłączony'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the login page fits a small phone with large text', (tester) async {
+    tester.view.physicalSize = const Size(320, 480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(size: Size(320, 480), textScaler: TextScaler.linear(1.6)),
+        child: MaterialApp(
+          home: LoginPage(api: apiWith({}), onSignedIn: (_) async {}, notice: 'Ten telefon został wylogowany.'),
+        ),
+      ),
+    );
+    expect(find.text('Otwórz stronę logowania'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
