@@ -32,7 +32,16 @@ List<Rect> gridCells(int count, Size size) {
 
 /// Many streams next to each other, like on the site.
 class StreamGrid extends StatelessWidget {
-  const StreamGrid({super.key, required this.api, required this.streams, required this.expanded, required this.onExpand, required this.onClose, required this.onSignedOut});
+  const StreamGrid({
+    super.key,
+    required this.api,
+    required this.streams,
+    required this.expanded,
+    required this.onExpand,
+    required this.onClose,
+    required this.onPopOut,
+    required this.onSignedOut,
+  });
   final Api api;
   final List<LiveStream> streams;
 
@@ -40,6 +49,7 @@ class StreamGrid extends StatelessWidget {
   final int? expanded;
   final void Function(int id) onExpand;
   final void Function(int id) onClose;
+  final void Function(LiveStream stream, {required bool muted}) onPopOut;
   final void Function({String notice}) onSignedOut;
 
   @override
@@ -65,6 +75,7 @@ class StreamGrid extends StatelessWidget {
                     fullScreen: expanded == stream.id,
                     onFullScreen: () => onExpand(stream.id),
                     onClose: () => onClose(stream.id),
+                    onPopOut: onPopOut,
                     onSignedOut: onSignedOut,
                   ),
                 ),

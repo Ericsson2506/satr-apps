@@ -50,7 +50,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
       _error = '';
     });
     try {
-      final login = await widget.api.startLogin(deviceName);
+      final login = await widget.api.startLogin(deviceName, share: isComputer);
       if (!mounted) return;
       setState(() => _login = login);
       _timer?.cancel();

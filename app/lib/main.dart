@@ -6,11 +6,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'home_page.dart';
 import 'login_page.dart';
+import 'stream_window.dart';
 import 'theme.dart';
 
 const _tokenKey = 'token';
 
-Future<void> main() async {
+Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
   if (defaultTargetPlatform == TargetPlatform.android) {
     // Streams play like films: at the media volume and with no phone call processing.
@@ -18,10 +19,20 @@ Future<void> main() async {
     await Helper.setAndroidAudioConfiguration(AndroidAudioConfiguration.media);
   }
   final preferences = await SharedPreferences.getInstance();
+  final token = preferences.getString(_tokenKey);
+  final request = parseStreamWindow(arguments);
+  if (request != null && token != null) {
+    return runApp(
+      StreamWindow(
+        api: Api(token: token),
+        request: request,
+      ),
+    );
+  }
   runApp(
     SatrApp(
       preferences: preferences,
-      api: Api(token: preferences.getString(_tokenKey)),
+      api: Api(token: token),
     ),
   );
 }

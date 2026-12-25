@@ -5,7 +5,10 @@
 #include <flutter/flutter_view_controller.h>
 #include <flutter/method_channel.h>
 
+#include <shellapi.h>
+
 #include <memory>
+#include <string>
 
 #include "win32_window.h"
 
@@ -13,8 +16,12 @@
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
-  explicit FlutterWindow(const flutter::DartProject& project);
+  // Only the |main| window answers to another start of the app.
+  FlutterWindow(const flutter::DartProject& project, bool main);
   virtual ~FlutterWindow();
+
+  // The message another start of the app sends to the window that is open.
+  static UINT ShowMessage();
 
  protected:
   // Win32Window:
@@ -32,6 +39,25 @@ class FlutterWindow : public Win32Window {
 
   // Covers the whole screen with the window, or puts it back where it was.
   void SetFullScreen(bool full_screen);
+
+  void OnMethodCall(
+      const flutter::MethodCall<flutter::EncodableValue>& call,
+      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
+
+  // The icon next to the clock, shown while the screen is shared.
+  void SetTrayIcon(bool visible);
+  void AddTrayIcon();
+  void ShowTrayMenu();
+
+  // Brings the window back, also when it was hidden or minimized.
+  void Reveal();
+
+  const bool main_;
+  bool tray_ = false;
+  // Closed by the person while the sharing goes on.
+  bool hidden_ = false;
+  bool told_about_tray_ = false;
+  NOTIFYICONDATAW icon_ = {};
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   bool full_screen_ = false;

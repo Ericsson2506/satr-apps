@@ -22,6 +22,7 @@ class StreamView extends StatefulWidget {
     this.muted = false,
     this.onBack,
     this.onClose,
+    this.onPopOut,
   });
 
   final Api api;
@@ -34,6 +35,9 @@ class StreamView extends StatefulWidget {
   final bool muted;
   final VoidCallback? onBack;
   final VoidCallback? onClose;
+
+  /// Moves the stream to a window of its own.
+  final void Function(LiveStream stream, {required bool muted})? onPopOut;
 
   @override
   State<StreamView> createState() => _StreamViewState();
@@ -173,6 +177,12 @@ class _StreamViewState extends State<StreamView> with WidgetsBindingObserver {
                   onPressed: _toggleFullScreen,
                   icon: Icon(widget.fullScreen ? Icons.fullscreen_exit : Icons.fullscreen),
                 ),
+                if (widget.onPopOut != null)
+                  IconButton(
+                    tooltip: 'W osobnym oknie',
+                    onPressed: () => widget.onPopOut!(_player.stream, muted: _player.muted),
+                    icon: const Icon(Icons.open_in_new),
+                  ),
                 if (widget.onClose != null) IconButton(tooltip: 'Zamknij', onPressed: widget.onClose, icon: const Icon(Icons.close)),
               ],
             ),

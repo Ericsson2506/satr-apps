@@ -8,7 +8,9 @@ import 'package:satr/api.dart';
 import 'package:satr/home_page.dart';
 import 'package:satr/login_page.dart';
 import 'package:satr/ome_player.dart';
+import 'package:satr/share.dart';
 import 'package:satr/stream_grid.dart';
+import 'package:satr/stream_window.dart';
 import 'package:satr/tv_scanner_page.dart';
 import 'package:satr/widgets.dart';
 
@@ -46,6 +48,48 @@ void main() {
 
   test('attempts slow down, but not without end', () {
     expect([for (var i = 0; i < 6; i++) retryDelay(i).inSeconds], [2, 4, 8, 15, 15, 15]);
+  });
+
+  test('a shared screen uses only H.264 and keeps its packets that repeat', () {
+    const offer =
+        'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 98 99 100 101\r\na=rtpmap:98 VP8/90000\r\na=rtcp-fb:98 nack\r\na=rtpmap:99 rtx/90000\r\na=fmtp:99 apt=98\r\n'
+        'a=rtpmap:100 H264/90000\r\na=rtcp-fb:100 nack\r\na=rtpmap:101 rtx/90000\r\na=fmtp:101 apt=100\r\nm=audio 9 UDP/TLS/RTP/SAVPF 98\r\na=rtpmap:98 OPUS/48000/2\r\n';
+    expect(
+      withOnlyH264(offer),
+      'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 100 101\r\na=rtpmap:100 H264/90000\r\na=rtcp-fb:100 nack\r\na=rtpmap:101 rtx/90000\r\na=fmtp:101 apt=100\r\n'
+      'm=audio 9 UDP/TLS/RTP/SAVPF 98\r\na=rtpmap:98 OPUS/48000/2\r\n',
+    );
+    final vp8 = offer.replaceAll('H264', 'VP9');
+    expect(withOnlyH264(vp8), vp8);
+  });
+
+  test('the start value is added to H.264 only', () {
+    expect(
+      withStartBitrate('a=rtpmap:98 VP8/90000\r\na=rtpmap:100 H264/90000\r\na=fmtp:100 packetization-mode=1\r\n', 7000),
+      'a=rtpmap:98 VP8/90000\r\na=rtpmap:100 H264/90000\r\na=fmtp:100 packetization-mode=1;x-google-start-bitrate=7000\r\n',
+    );
+    expect(withStartBitrate('a=rtpmap:100 H264/90000\r\n', 7000), 'a=rtpmap:100 H264/90000\r\na=fmtp:100 x-google-start-bitrate=7000\r\n');
+  });
+
+  test('the picture shrinks to the chosen height and never grows', () {
+    expect(scaleFor(2160, 1080), 2);
+    expect(scaleFor(720, 1080), 1);
+    expect(scaleFor(1440, 0), 1);
+    expect(bitrateFor(1080, 60, ShareQuality.normal), 12000000);
+    expect(bitrateFor(1080, 30, ShareQuality.normal), 8000000);
+  });
+
+  test('the address of a server follows its ports and the site', () {
+    const server = {'ip': 'ome.example', 'port_ws': 3333, 'port_wss': 3334};
+    expect(serverAddress(server, secureSite: false), 'wss://ome.example:3334');
+    expect(serverAddress({...server, 'port_wss': 0}, secureSite: false), 'ws://ome.example:3333');
+    expect(serverAddress({...server, 'port_wss': null}, secureSite: true), 'wss://ome.example:3333');
+  });
+
+  test('a window for one stream starts from its arguments', () {
+    expect(parseStreamWindow(const []), isNull);
+    expect(parseStreamWindow(const ['--stream=x']), isNull);
+    expect(parseStreamWindow(const ['--stream=7', '--name=Ekran: Ola = 1', '--muted']), (id: 7, name: 'Ekran: Ola = 1', muted: true));
   });
 
   test('streams share the window without covering each other', () {

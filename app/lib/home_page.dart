@@ -6,6 +6,8 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'api.dart';
 import 'device.dart';
+import 'share.dart';
+import 'share_dialog.dart';
 import 'stream_grid.dart';
 import 'theme.dart';
 import 'tv_scanner_page.dart';
@@ -36,9 +38,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _fullScreen = false;
   final _keyboard = FocusNode();
 
+  /// Whether the bar covers the streams. Without streams it is always there.
+  bool _bar = false;
+  late final _share = ScreenShare(widget.api)..addListener(_onShare);
+  bool _tray = false;
+  String _shareError = '';
+
   @override
   void initState() {
     super.initState();
+    if (isComputer) onTrayStop(_share.stop);
     WidgetsBinding.instance.addObserver(this);
     _resume();
   }
@@ -48,6 +57,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _keyboard.dispose();
+    if (isComputer) {
+      _share.dispose();
+      unawaited(setTrayIcon(false));
+    }
     if (_open.isNotEmpty) unawaited(WakelockPlus.disable());
     if (_fullScreen) unawaited(setFullScreen(false));
     super.dispose();
@@ -93,6 +106,46 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
     _watching = false;
     if (mounted) _resume();
+  }
+
+  void _onShare() {
+    if (!mounted) return;
+    if (_share.isActive != _tray) {
+      _tray = _share.isActive;
+      // A window hidden by the person closes for good when the sharing ends, unless there is something to say.
+      final ended = _share.error.isEmpty ? Future<void>.value() : showWindow();
+      unawaited(ended.then((_) => setTrayIcon(_tray)));
+    }
+    if (_share.error != _shareError) {
+      _shareError = _share.error;
+      if (_shareError.isNotEmpty) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_shareError), duration: const Duration(seconds: 10)));
+    }
+    setState(() {});
+  }
+
+  Future<void> _openShare() async {
+    // The role may have changed since the start.
+    final Account account;
+    try {
+      account = await widget.api.account();
+    } on SignedOutException catch (error) {
+      return widget.onSignedOut(notice: error.message);
+    } on ApiException catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _account = account);
+    await showDialog<void>(
+      context: context,
+      builder: (_) => ShareDialog(share: _share, account: account, onSignInAgain: _signOut),
+    );
+    if (mounted) _keyboard.requestFocus();
+  }
+
+  void _popOut(LiveStream stream, {required bool muted}) {
+    unawaited(openStreamWindow(id: stream.id, name: stream.name, muted: muted));
+    _toggle(stream);
   }
 
   void _toggle(LiveStream stream) {
@@ -157,6 +210,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _scanTv() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TvScannerPage(api: widget.api)));
 
   Future<void> _signOut() async {
+    if (isComputer) await _share.stop();
     try {
       await widget.api.signOut();
     } on SignedOutException {
@@ -224,55 +278,106 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         focusNode: _keyboard,
         autofocus: true,
         child: Scaffold(
-          appBar: _fullScreen
-              ? null
-              : AppBar(
-                  title: Row(
-                    children: [
-                      const Logo(height: 22),
-                      const SizedBox(width: 24),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (final stream in choices)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: _StreamChip(
-                                    stream: stream,
-                                    photo: widget.api.resolve(stream.ownerAvatar),
-                                    selected: _open.any((item) => item.id == stream.id),
-                                    onTap: () => _toggle(stream),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
+          body: Stack(
+            children: [
+              Positioned.fill(
+                top: _open.isEmpty ? kToolbarHeight : 0,
+                child: _open.isEmpty
+                    ? Center(
+                        child: streams == null || streams.isEmpty || _error.isNotEmpty
+                            ? _placeholder(streams)
+                            : const Notice(icon: Icons.live_tv_outlined, title: 'Wybierz stream', text: 'Kliknij jeden lub kilka na górze, a pokażą się obok siebie.'),
+                      )
+                    : StreamGrid(
+                        api: widget.api,
+                        streams: _open,
+                        expanded: _expanded,
+                        onExpand: (id) => _setFullScreen(_expanded != id, only: id),
+                        onClose: (id) => _toggle(_open.firstWhere((stream) => stream.id == id)),
+                        onPopOut: _popOut,
+                        onSignedOut: widget.onSignedOut,
                       ),
-                    ],
+              ),
+              if (_open.isNotEmpty && _expanded == null)
+                // The bar comes back when the mouse touches the top edge, like on the site.
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 8,
+                  child: MouseRegion(
+                    onEnter: (_) => setState(() => _bar = true),
+                    child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => setState(() => _bar = true)),
                   ),
-                  actions: [
-                    if (_open.length > 1) IconButton(tooltip: 'Wszystkie na cały ekran (F)', onPressed: () => _setFullScreen(true), icon: const Icon(Icons.fullscreen)),
-                    ..._accountButton(account),
-                  ],
                 ),
-          body: _open.isEmpty
-              ? Center(
-                  child: streams == null || streams.isEmpty || _error.isNotEmpty
-                      ? _placeholder(streams)
-                      : const Notice(icon: Icons.live_tv_outlined, title: 'Wybierz stream', text: 'Kliknij jeden lub kilka na górze, a pokażą się obok siebie.'),
-                )
-              : StreamGrid(
-                  api: widget.api,
-                  streams: _open,
-                  expanded: _expanded,
-                  onExpand: (id) => _setFullScreen(_expanded != id, only: id),
-                  onClose: (id) => _toggle(_open.firstWhere((stream) => stream.id == id)),
-                  onSignedOut: widget.onSignedOut,
+              if (_expanded == null)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: kToolbarHeight,
+                  child: IgnorePointer(
+                    ignoring: _open.isNotEmpty && !_bar,
+                    child: AnimatedSlide(
+                      offset: _open.isEmpty || _bar ? Offset.zero : const Offset(0, -1.05),
+                      duration: const Duration(milliseconds: 150),
+                      child: MouseRegion(
+                        // Picking the first stream leaves the bar in place until the mouse goes away.
+                        onEnter: (_) => setState(() => _bar = true),
+                        onExit: (_) => setState(() => _bar = false),
+                        child: _computerBar(choices, account),
+                      ),
+                    ),
+                  ),
                 ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _computerBar(List<LiveStream> choices, Account? account) {
+    final scheme = Theme.of(context).colorScheme;
+    return AppBar(
+      title: Row(
+        children: [
+          const Logo(height: 22),
+          const SizedBox(width: 24),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final stream in choices)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: _StreamChip(
+                        stream: stream,
+                        photo: widget.api.resolve(stream.ownerAvatar),
+                        selected: _open.any((item) => item.id == stream.id),
+                        onTap: () => _toggle(stream),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        // Sites before 1.6.0 cannot take the screen from the app.
+        if (account != null && account.sharing != Sharing.unsupported)
+          IconButton(
+            tooltip: _share.isActive ? 'Udostępniasz ekran' : 'Udostępnij ekran',
+            onPressed: _openShare,
+            style: _share.isActive ? IconButton.styleFrom(backgroundColor: scheme.errorContainer, foregroundColor: scheme.onErrorContainer) : null,
+            icon: const Icon(Icons.screen_share_outlined),
+          ),
+        if (_open.length > 1)
+          IconButton(tooltip: 'Wszystkie na cały ekran (F)', onPressed: () => _setFullScreen(!_fullScreen), icon: Icon(_fullScreen ? Icons.fullscreen_exit : Icons.fullscreen)),
+        ..._accountButton(account),
+      ],
     );
   }
 

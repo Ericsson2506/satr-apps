@@ -6,7 +6,8 @@ Natywna aplikacja we Flutterze. Obraz odtwarza przez WebRTC, bez przeglądarki w
 - streamy na żywo z ikonami osób i serwerów
 - pełny ekran, wyciszanie i powiększanie obrazu
 - po zerwaniu połączenia obraz wraca sam
-- Windows: kilka streamów obok siebie w jednym oknie
+- Windows: kilka streamów obok siebie w jednym oknie albo każdy w osobnym
+- Windows: udostępnianie ekranu lub okna do 60 kl./s, z dźwiękiem
 - Android: skaner kodu QR do logowania telewizora
 
 ## Instalacja
@@ -25,6 +26,14 @@ Kliknij streamy na górnym pasku. Dźwięk ma na początku tylko pierwszy.
 | Podwójne kliknięcie | Jeden stream na cały ekran |
 | `F` | Wszystkie streamy na cały ekran |
 | `Esc` | Powrót do okna |
+
+Pasek chowa się, gdy oglądasz. Wraca, gdy dotkniesz myszą górnej krawędzi okna.
+
+## Windows: udostępnianie ekranu
+
+Kliknij ikonę ekranu na pasku, wybierz ekran lub okno, rozdzielczość, płynność i jakość. Potrzebna jest rola streamera lub wyższa i strona w wersji 1.6.0 lub nowszej. Ponowne kliknięcie ikony pokazuje, ile klatek i danych naprawdę wychodzi.
+
+W trakcie udostępniania przy zegarze jest ikona SATR. Zamknięcie okna go nie przerywa. Zakończysz je na pasku aplikacji albo prawym przyciskiem na ikonie.
 
 ## Praca nad aplikacją
 

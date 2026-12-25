@@ -32,7 +32,19 @@ class LiveStream {
     required this.ownerColor,
     required this.serverName,
     required this.serverIcon,
+    this.ownerId = 0,
   });
+
+  /// Enough to start playing. The rest comes from the site.
+  const LiveStream.placeholder({required this.id, required this.name})
+    : url = '',
+      isLive = true,
+      ownerId = 0,
+      ownerName = '',
+      ownerAvatar = '',
+      ownerColor = '',
+      serverName = '',
+      serverIcon = '';
 
   factory LiveStream.fromJson(Map<String, dynamic> json) {
     String text(String key) => json[key]?.toString() ?? '';
@@ -46,6 +58,7 @@ class LiveStream {
       ownerColor: text('owner_color'),
       serverName: text('server_name'),
       serverIcon: text('server_icon'),
+      ownerId: (json['created_by'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -58,6 +71,7 @@ class LiveStream {
   final String ownerColor;
   final String serverName;
   final String serverIcon;
+  final int ownerId;
 
   /// The name OvenMediaEngine knows the stream by.
   String get key {
@@ -66,16 +80,24 @@ class LiveStream {
   }
 }
 
+/// Whether this computer may share its screen. [login] means that it only has to sign in again.
+enum Sharing { unsupported, allowed, role, login }
+
 class Account {
-  const Account({required this.name, required this.username, required this.avatar, required this.color});
+  const Account({this.id = 0, this.sharing = Sharing.unsupported, required this.name, required this.username, required this.avatar, required this.color});
 
   factory Account.fromJson(Map<String, dynamic> json) => Account(
+    id: (json['id'] as num?)?.toInt() ?? 0,
+    // Sites before 1.6.0 do not say it.
+    sharing: Sharing.values.asNameMap()[json['sharing']] ?? Sharing.unsupported,
     name: json['name']?.toString() ?? '',
     username: json['username']?.toString() ?? '',
     avatar: json['avatarUrl']?.toString() ?? '',
     color: json['color']?.toString() ?? '',
   );
 
+  final int id;
+  final Sharing sharing;
   final String name;
   final String username;
   final String avatar;
@@ -120,7 +142,7 @@ class Api {
       throw const ApiException('Brak połączenia ze stroną. Sprawdź internet.');
     }
     if (response.statusCode == 401) throw const SignedOutException();
-    if (response.statusCode == 403) throw const ApiException('Nie masz dostępu do tego streamu.');
+    if (response.statusCode == 403) throw const ApiException('Nie masz do tego dostępu.');
     if (response.statusCode == 429) throw const ApiException('Za dużo prób logowania naraz. Spróbuj za kilka minut.');
     if (response.statusCode != 200) throw ApiException('Strona odpowiedziała błędem ${response.statusCode}. Spróbuj ponownie za chwilę.');
     try {
@@ -130,8 +152,8 @@ class Api {
     }
   }
 
-  Future<PendingLogin> startLogin(String deviceName) async {
-    final json = await _send('POST', '/api/devices/login', {'name': deviceName}) as Map<String, dynamic>;
+  Future<PendingLogin> startLogin(String deviceName, {bool share = false}) async {
+    final json = await _send('POST', '/api/devices/login', {'name': deviceName, if (share) 'share': true}) as Map<String, dynamic>;
     return PendingLogin(
       deviceCode: json['deviceCode'] as String,
       userCode: json['userCode'] as String,
@@ -161,4 +183,28 @@ class Api {
     final json = await _send('POST', '/api/ome/token', {'streamName': streamKey, 'mode': 'playback'}) as Map<String, dynamic>;
     return json['token'] as String;
   }
+
+  /// The addresses to send a stream to, such as wss://example.com:3334.
+  Future<List<String>> servers() async => [
+    for (final json in await _send('GET', '/api/ome/servers') as List) serverAddress(json as Map<String, dynamic>, secureSite: _server.scheme == 'https'),
+  ];
+
+  Future<String> publishToken(String streamKey) async {
+    final json = await _send('POST', '/api/ome/token', {'streamName': streamKey, 'mode': 'publish'}) as Map<String, dynamic>;
+    return json['token'] as String;
+  }
+
+  /// Adds a stream, or changes the one with the [id]. Returns its id.
+  Future<int> saveStream({int? id, required String name, required String url}) async {
+    final json = await _send(id == null ? 'POST' : 'PUT', id == null ? '/api/streams' : '/api/streams/$id', {'name': name, 'stream_url': url}) as Map<String, dynamic>;
+    return (json['id'] as num).toInt();
+  }
+
+  Future<void> removeStream(int id) => _send('DELETE', '/api/streams/$id');
+}
+
+String serverAddress(Map<String, dynamic> json, {required bool secureSite}) {
+  final securePort = (json['port_wss'] as num?)?.toInt() ?? 0;
+  final secure = securePort > 0 || secureSite;
+  return '${secure ? 'wss' : 'ws'}://${json['ip']}:${secure && securePort > 0 ? securePort : json['port_ws']}';
 }

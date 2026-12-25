@@ -27,7 +27,7 @@ jobs:
 
       - name: Build the app for the test
         run: flutter build windows --release --dart-define=SERVER=http://127.0.0.1:4004
-      - name: Watch a test stream
+      - name: Watch test streams and share the screen
         timeout-minutes: 5
         run: |
           New-Item -ItemType Directory "$env:RUNNER_TEMP\stream" | Out-Null
@@ -37,7 +37,7 @@ jobs:
           Start-Process node smoke\site.js -RedirectStandardOutput "$env:RUNNER_TEMP\site.log"
           Start-Process node "$env:RUNNER_TEMP\stream\browser-stream.js" -RedirectStandardOutput "$env:RUNNER_TEMP\stream.log" -RedirectStandardError "$env:RUNNER_TEMP\stream-errors.log"
           Start-Sleep 8
-          .\smoke\run.ps1 -App (Resolve-Path build\windows\x64\runner\Release\satr.exe)
+          .\smoke\run.ps1 -App (Resolve-Path build\windows\x64\runner\Release\satr.exe) -SiteLog "$env:RUNNER_TEMP\site.log" -StreamLog "$env:RUNNER_TEMP\stream.log"
       - if: always()
         run: Get-Content "$env:RUNNER_TEMP\site.log", "$env:RUNNER_TEMP\stream.log", "$env:RUNNER_TEMP\stream-errors.log" -ErrorAction SilentlyContinue
 
