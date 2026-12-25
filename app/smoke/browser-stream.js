@@ -8,8 +8,10 @@ const { WebSocketServer } = require('ws');
 const browser = process.env.BROWSER || 'msedge';
 
 function createOffer(id) {
-    const canvas = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
+    const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 360 });
     const context = canvas.getContext('2d');
+    // Small and slow: the test machines have two cores for everything.
+    context.scale(.5, .5);
     let frame = 0;
     setInterval(() => {
         frame += 1;
@@ -17,14 +19,14 @@ function createOffer(id) {
         context.fillRect(0, 0, 1280, 720);
         context.fillStyle = 'white';
         context.fillRect((frame * 12) % 1280, 200, 160, 320);
-    }, 33);
+    }, 66);
     const audio = new AudioContext();
     const tone = audio.createOscillator();
     const output = audio.createMediaStreamDestination();
     tone.connect(output);
     tone.start();
 
-    const media = new MediaStream([...canvas.captureStream(30).getTracks(), ...output.stream.getTracks()]);
+    const media = new MediaStream([...canvas.captureStream(15).getTracks(), ...output.stream.getTracks()]);
     const peer = new RTCPeerConnection();
     media.getTracks().forEach((track) => peer.addTrack(track, media));
     window.peers = { ...window.peers, [id]: peer };

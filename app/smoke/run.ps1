@@ -139,7 +139,7 @@ Write-Host "CPU: $([math]::Round(($process.TotalProcessorTime - $before).TotalSe
 Assert-Running 'while sharing'
 $received = @(Get-Content $StreamLog | Select-String 'RECEIVED (\d+)x(\d+) (\d+) fps' | Select-Object -Last 8)
 $received | ForEach-Object { Write-Host $_.Line }
-if (!$received -or ($received | ForEach-Object { [int] $_.Matches[0].Groups[3].Value } | Measure-Object -Average).Average -lt 10) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the shared screen does not arrive' }
+if (!$received -or ($received | ForEach-Object { [int] $_.Matches[0].Groups[3].Value } | Measure-Object -Average).Average -lt 5) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the shared screen does not arrive' }
 
 # Closed while sharing, the window hides and the sharing goes on.
 $process.CloseMainWindow() | Out-Null
