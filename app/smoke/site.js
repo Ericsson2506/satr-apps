@@ -34,7 +34,10 @@ const answers = {
 };
 
 http.createServer((request, response) => {
-    if (request.url === '/test/offer') offered = true;
+    if (request.url === '/test/offer') {
+        offered = true;
+        return response.end();
+    }
     if (request.url === '/test/sound') {
         response.writeHead(200, { 'Content-Type': 'text/html' });
         return response.end('<h1>Sound</h1><script>const audio = new AudioContext(); const tone = audio.createOscillator(); tone.connect(audio.destination); tone.start(); audio.resume();</script>');
