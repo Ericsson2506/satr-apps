@@ -32,8 +32,12 @@ function createOffer(id) {
         peer.onicecandidate = ({ candidate }) => {
             // The real server names no sdpMid.
             if (candidate) candidates.push({ candidate: candidate.candidate, sdpMLineIndex: candidate.sdpMLineIndex });
-            else resolve({ sdp: { type: 'offer', sdp: peer.localDescription.sdp.replace(/a=(candidate|end-of-candidates).*\r\n/g, '') }, candidates });
         };
+        // The browser finds its own addresses at once, but may take long to report that there are no more.
+        setTimeout(() => resolve({
+            sdp: { type: 'offer', sdp: peer.localDescription.sdp.replace(/a=(candidate|end-of-candidates).*\r\n/g, '') },
+            candidates,
+        }), 1500);
         peer.createOffer().then((offer) => peer.setLocalDescription(offer));
     });
 }
