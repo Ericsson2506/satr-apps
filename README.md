@@ -8,6 +8,20 @@ Aplikacje do oglądania streamów z [SATR](https://github.com/Ericsson2506/satr-
 | [Windows](app) | `satr-<wersja>-setup.exe` | Gotowa |
 | [webOS](webos-test) (telewizory LG) | `satr-<wersja>-webos-test.ipk` | Tylko test, sprawdza, co obsługuje telewizor |
 
+## Wygląd
+
+### Windows
+
+<img src="docs/windows.webp" alt="Dwa streamy obok siebie, z listą streamów na górnej belce">
+
+### Android
+
+<p align="center">
+  <img src="docs/android-list.webp" width="260" alt="Lista streamów na żywo">
+  &nbsp;&nbsp;
+  <img src="docs/android-stream.webp" width="260" alt="Otwarty stream">
+</p>
+
 ## Powiadomienia
 
 Aplikacje dają znać, gdy ktoś zaczyna lub kończy stream. Wyłącza się je w menu konta.
