@@ -25,6 +25,10 @@ Uri signallingUrl(String streamUrl, String token, String transport) {
   return url.replace(queryParameters: {...url.queryParameters, if (transport.isNotEmpty) 'transport': transport, 't': token});
 }
 
+/// OvenMediaEngine names no "sdpMid". Android ends the whole app on a null there, and an empty one means "use the line number".
+RTCIceCandidate candidateFrom(Map<String, dynamic> json) =>
+    RTCIceCandidate(json['candidate'] as String, json['sdpMid'] as String? ?? '', (json['sdpMLineIndex'] as num?)?.toInt() ?? 0);
+
 /// Without this the phone would play a stereo stream in mono.
 String withStereo(String sdp) {
   final opus = RegExp(r'a=rtpmap:(\d+) opus/48000', caseSensitive: false).firstMatch(sdp)?.group(1);
@@ -241,7 +245,7 @@ class OmePlayer extends ChangeNotifier {
     if (!current()) return;
     send({'command': 'answer', 'sdp': local.toMap()});
     for (final candidate in (offer['candidates'] as List? ?? const [])) {
-      await peer.addCandidate(RTCIceCandidate(candidate['candidate'] as String, candidate['sdpMid'] as String?, (candidate['sdpMLineIndex'] as num?)?.toInt()));
+      await peer.addCandidate(candidateFrom(candidate as Map<String, dynamic>));
     }
   }
 

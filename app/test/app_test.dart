@@ -37,6 +37,12 @@ void main() {
     expect(withStereo('a=rtpmap:96 H264/90000\r\n'), 'a=rtpmap:96 H264/90000\r\n');
   });
 
+  test('a candidate without sdpMid never carries a null, which crashes Android', () {
+    final candidate = candidateFrom({'candidate': 'candidate:0 1 UDP 50 192.0.2.250 10000 typ host', 'sdpMLineIndex': 1});
+    expect(candidate.sdpMid, '');
+    expect(candidate.sdpMLineIndex, 1);
+  });
+
   test('attempts slow down, but not without end', () {
     expect([for (var i = 0; i < 6; i++) retryDelay(i).inSeconds], [2, 4, 8, 15, 15, 15]);
   });

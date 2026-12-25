@@ -1,7 +1,7 @@
 name: satr
 description: Oglądanie streamów z SATR na telefonie.
 publish_to: none
-version: 0.1.0+1
+version: 0.1.1+2
 
 environment:
   sdk: ^3.14.4
