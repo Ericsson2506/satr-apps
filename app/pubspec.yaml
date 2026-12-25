@@ -1,7 +1,7 @@
 name: satr
-description: Oglądanie streamów z SATR na telefonie.
+description: Oglądanie streamów z SATR na telefonie i komputerze.
 publish_to: none
-version: 0.1.1+2
+version: 0.2.0+3
 
 environment:
   sdk: ^3.14.4
@@ -17,7 +17,6 @@ dependencies:
   url_launcher: ^6.3.3
   wakelock_plus: ^1.8.2
   web_socket_channel: ^3.0.3
-
 dev_dependencies:
   flutter_test:
     sdk: flutter

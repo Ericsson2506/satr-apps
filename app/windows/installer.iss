@@ -1,0 +1,44 @@
+; Built by .github/workflows/windows.yml with Inno Setup.
+; Usage: iscc /DVersion=1.2.3 windows\installer.iss
+[Setup]
+AppId={{6E1B5C52-6E0F-4B53-9C6B-6C8C0B6E5A41}
+AppName=SATR
+AppVersion={#Version}
+AppPublisher=SATR
+VersionInfoVersion={#Version}
+DefaultDirName={autopf}\SATR
+DisableProgramGroupPage=yes
+DisableDirPage=yes
+; Installs for the current person only, so it needs no administrator.
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+SetupIconFile=runner\resources\app_icon.ico
+UninstallDisplayIcon={app}\satr.exe
+UninstallDisplayName=SATR
+WizardStyle=modern
+Compression=lzma2/max
+SolidCompression=yes
+CloseApplications=yes
+OutputDir=..\build
+OutputBaseFilename=satr-{#Version}-setup
+
+[Languages]
+Name: "pl"; MessagesFile: "compiler:Languages\Polish.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
+[InstallDelete]
+; Files of the previous version that the new one may not have.
+Type: filesandordirs; Name: "{app}\data"
+
+[Files]
+Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{autoprograms}\SATR"; Filename: "{app}\satr.exe"
+Name: "{autodesktop}\SATR"; Filename: "{app}\satr.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\satr.exe"; Description: "{cm:LaunchProgram,SATR}"; Flags: nowait postinstall skipifsilent

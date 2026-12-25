@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
+import 'device.dart';
 import 'widgets.dart';
 
 /// The person signs in on the site, where their browser may remember the password, and allows this phone there.
@@ -49,7 +50,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
       _error = '';
     });
     try {
-      final login = await widget.api.startLogin('Telefon z Androidem');
+      final login = await widget.api.startLogin(deviceName);
       if (!mounted) return;
       setState(() => _login = login);
       _timer?.cancel();
@@ -120,7 +121,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                   if (login == null) ...[
                     Text('Zaloguj się', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
                     const SizedBox(height: 8),
-                    Text('Otworzy się strona SATR. Zaloguj się tam jak zwykle i potwierdź ten telefon.', style: muted),
+                    Text('Otworzy się strona SATR. Zaloguj się tam jak zwykle i potwierdź ${isComputer ? 'ten komputer' : 'ten telefon'}.', style: muted),
                     const SizedBox(height: 24),
                     PrimaryButton(label: 'Otwórz stronę logowania', onPressed: _busy ? null : _start),
                   ] else ...[

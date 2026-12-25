@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'device.dart';
 import 'theme.dart';
 import 'tv_scanner_page.dart';
 import 'watch_page.dart';
@@ -97,18 +98,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 title: Text(account.name),
                 subtitle: Text(account.username),
               ),
-            ListTile(
-              leading: const Icon(Icons.qr_code_scanner),
-              title: const Text('Zaloguj telewizor'),
-              subtitle: const Text('Zeskanuj kod QR z ekranu telewizora'),
-              onTap: () {
-                Navigator.of(context).pop();
-                unawaited(_scanTv());
-              },
-            ),
+            if (!isComputer)
+              ListTile(
+                leading: const Icon(Icons.qr_code_scanner),
+                title: const Text('Zaloguj telewizor'),
+                subtitle: const Text('Zeskanuj kod QR z ekranu telewizora'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  unawaited(_scanTv());
+                },
+              ),
             ListTile(
               leading: const Icon(Icons.logout),
-              title: const Text('Wyloguj ten telefon'),
+              title: Text(isComputer ? 'Wyloguj ten komputer' : 'Wyloguj ten telefon'),
               onTap: () {
                 Navigator.of(context).pop();
                 unawaited(_signOut());

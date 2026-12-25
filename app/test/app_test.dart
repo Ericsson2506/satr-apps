@@ -105,7 +105,7 @@ void main() {
       MediaQuery(
         data: const MediaQueryData(size: Size(320, 480), textScaler: TextScaler.linear(1.6)),
         child: MaterialApp(
-          home: LoginPage(api: apiWith({}), onSignedIn: (_) async {}, notice: 'Ten telefon został wylogowany.'),
+          home: LoginPage(api: apiWith({}), onSignedIn: (_) async {}, notice: 'To urządzenie zostało wylogowane.'),
         ),
       ),
     );

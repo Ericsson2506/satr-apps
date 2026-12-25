@@ -18,7 +18,7 @@ class ApiException implements Exception {
 
 /// The key of this phone no longer works: it was signed out on the site, or the account is gone.
 class SignedOutException extends ApiException {
-  const SignedOutException() : super('Ten telefon został wylogowany.');
+  const SignedOutException() : super('To urządzenie zostało wylogowane.');
 }
 
 class LiveStream {

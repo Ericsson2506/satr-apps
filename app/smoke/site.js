@@ -4,7 +4,7 @@ const http = require('node:http');
 const stream = {
     id: 1,
     name: 'Test',
-    stream_url: 'ws://10.0.2.2:3333/app/test',
+    stream_url: 'ws://' + (process.env.STREAM_HOST || '10.0.2.2') + ':3333/app/test',
     is_active: true,
     owner_display_name: 'Ola',
     owner_color: '#1098ad',

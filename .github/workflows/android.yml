@@ -30,11 +30,27 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
       - run: flutter test
-      - run: flutter build apk --release --target-platform android-arm,android-arm64
-      - uses: actions/upload-artifact@v6
+      - name: Build the app
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE" ]; then
+            export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/satr.p12"
+            base64 -d <<< "$ANDROID_KEYSTORE" > "$ANDROID_KEYSTORE_FILE"
+            suffix=
+          else
+            echo "::warning::The secret ANDROID_KEYSTORE is missing, so this build cannot update an installed app."
+            suffix=-test
+          fi
+          flutter build apk --release --target-platform android-arm,android-arm64
+          version=$(sed -nE 's/^version: ([0-9.]+).*/\1/p' pubspec.yaml)
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/satr-$version$suffix.apk"
+      # A single file is published as it is, without a zip around it.
+      - uses: actions/upload-artifact@v7
         with:
-          name: satr-android
-          path: app/build/app/outputs/flutter-apk/app-release.apk
+          path: ${{ runner.temp }}/satr-*.apk
+          archive: false
           if-no-files-found: error
       - run: flutter build apk --release --target-platform android-x64 --dart-define=SERVER=http://10.0.2.2:4004
       - uses: actions/upload-artifact@v6

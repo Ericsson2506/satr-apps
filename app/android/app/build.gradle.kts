@@ -28,11 +28,21 @@ android {
         versionName = flutter.versionName
     }
 
+    // The permanent key. Android accepts an update only when it has the same key as the installed app.
+    val keystore = System.getenv("ANDROID_KEYSTORE_FILE")
+    if (!keystore.isNullOrEmpty()) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = "satr"
+            keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
-            // A debug key is made anew on each build machine, so a newer test build
-            // installs only after the older one is removed.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the permanent key, a debug key made anew on each machine.
+            signingConfig = signingConfigs.getByName(if (keystore.isNullOrEmpty()) "debug" else "release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

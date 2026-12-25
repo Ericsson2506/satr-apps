@@ -1,0 +1,71 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    paths: [app/**, .github/workflows/windows.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$env:RUNNER_TEMP\flutter"
+          "$env:RUNNER_TEMP\flutter\bin" >> $env:GITHUB_PATH
+      - run: flutter pub get --enforce-lockfile
+
+      - name: Build the app for the test
+        run: flutter build windows --release --dart-define=SERVER=http://127.0.0.1:4004
+      - name: Watch a test stream
+        timeout-minutes: 5
+        run: |
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\stream" | Out-Null
+          Copy-Item smoke\browser-stream.js "$env:RUNNER_TEMP\stream"
+          npm install --silent --prefix "$env:RUNNER_TEMP\stream" ws playwright-core
+          $env:STREAM_HOST = '127.0.0.1'
+          Start-Process node smoke\site.js -RedirectStandardOutput "$env:RUNNER_TEMP\site.log"
+          Start-Process node "$env:RUNNER_TEMP\stream\browser-stream.js" -RedirectStandardOutput "$env:RUNNER_TEMP\stream.log" -RedirectStandardError "$env:RUNNER_TEMP\stream-errors.log"
+          Start-Sleep 8
+          .\smoke\run.ps1 -App (Resolve-Path build\windows\x64\runner\Release\satr.exe)
+      - if: always()
+        run: Get-Content "$env:RUNNER_TEMP\site.log", "$env:RUNNER_TEMP\stream.log", "$env:RUNNER_TEMP\stream-errors.log" -ErrorAction SilentlyContinue
+
+      - run: flutter build windows --release
+      - name: Build the installer
+        run: |
+          $version = (Select-String '^version: ([\d.]+)' pubspec.yaml).Matches[0].Groups[1].Value
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { choco install innosetup --yes --no-progress --version 6.7.1 }
+          & $compiler /Qp "/DVersion=$version" windows\installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Install, start and remove the app
+        run: |
+          $setup = Get-Item build\satr-*-setup.exe
+          Start-Process $setup.FullName '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          $folder = "$env:LOCALAPPDATA\Programs\SATR"
+          Get-ChildItem $folder | Format-Table Name, Length
+          foreach ($file in 'satr.exe', 'libwebrtc.dll', 'msvcp140.dll', 'vcruntime140_1.dll') { if (!(Test-Path "$folder\$file")) { throw "$file is missing" } }
+          $app = Start-Process "$folder\satr.exe" -PassThru
+          Start-Sleep 6
+          if ($app.HasExited) { throw "The installed app closed with code $($app.ExitCode)" }
+          $app.Kill(); $app.WaitForExit()
+          Start-Process "$folder\unins000.exe" '/VERYSILENT' -Wait
+          Start-Sleep 3
+          if (Test-Path "$folder\satr.exe") { throw 'The app was not removed' }
+      # A single file is published as it is, without a zip around it.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: app/build/satr-*-setup.exe
+          archive: false
+          if-no-files-found: error
