@@ -40,6 +40,8 @@ fail() {
 }
 
 adb install -r app-release.apk
+# The tip about full screen would cover the app.
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 adb shell am start -W -n "$app/.MainActivity"
 tap 'Otwórz stronę logowania' || fail 'no login page'
