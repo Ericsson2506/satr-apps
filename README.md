@@ -1,6 +1,6 @@
-# Aplikacje StreamPortal
+# Aplikacje SATR
 
-Aplikacje do oglądania streamów z [StreamPortal](https://github.com/Ericsson2506/satr-new-generation), bez dołączonej przeglądarki.
+Aplikacje do oglądania streamów z [SATR](https://github.com/Ericsson2506/satr-new-generation), bez dołączonej przeglądarki.
 
 | Platforma | Stan |
 | --- | --- |

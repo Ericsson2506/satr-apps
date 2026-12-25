@@ -1,10 +1,10 @@
 {
-    "id": "app.streamportal.tvtest",
+    "id": "app.satr.tvtest",
     "version": "0.1.0",
-    "vendor": "StreamPortal",
+    "vendor": "SATR",
     "type": "web",
     "main": "index.html",
-    "title": "StreamPortal Test",
+    "title": "SATR Test",
     "icon": "icon.png",
     "largeIcon": "largeIcon.png",
     "bgColor": "#242424",

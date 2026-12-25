@@ -13,7 +13,7 @@ Plik `.ipk` zbudujesz na GitHubie: **Actions → webOS test → Run workflow**. 
 ## Test
 
 1. Uruchom nadawanie i utwórz na stronie link udostępniania do tego streamu.
-2. Otwórz aplikację **StreamPortal Test**. Pierwsze trzy testy ruszą same.
+2. Otwórz aplikację **SATR Test**. Pierwsze trzy testy ruszą same.
 3. Wybierz **Sprawdź stream**. Każdy sposób odtwarzania trwa około 20 sekund. Patrz, czy obraz jest płynny, i sprawdź dźwięk.
 4. Zrób zdjęcie tabeli z wynikami.
 

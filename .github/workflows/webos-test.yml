@@ -26,6 +26,6 @@ jobs:
           LINK: ${{ inputs.link }}
       - uses: actions/upload-artifact@v7
         with:
-          name: streamportal-webos-test
+          name: satr-webos-test
           path: webos-test/dist/*.ipk
           if-no-files-found: error

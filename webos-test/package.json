@@ -1,5 +1,5 @@
 {
-  "name": "streamportal-webos-test",
+  "name": "satr-webos-test",
   "private": true,
   "scripts": {
     "package": "node build.js"
