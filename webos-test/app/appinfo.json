@@ -1,0 +1,15 @@
+{
+    "id": "app.streamportal.tvtest",
+    "version": "0.1.0",
+    "vendor": "StreamPortal",
+    "type": "web",
+    "main": "index.html",
+    "title": "StreamPortal Test",
+    "icon": "icon.png",
+    "largeIcon": "largeIcon.png",
+    "bgColor": "#242424",
+    "iconColor": "#5f3dc4",
+    "resolution": "1920x1080",
+    "disableBackHistoryAPI": true,
+    "requiredACG": []
+}

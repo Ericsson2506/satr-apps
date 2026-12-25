@@ -1,0 +1,77 @@
+* { box-sizing: border-box; margin: 0; }
+
+body {
+    background: #242424;
+    color: #e9ecef;
+    font: 30px/1.4 "LG Smart UI", system-ui, sans-serif;
+}
+
+[hidden] { display: none !important; }
+
+main { padding: 60px 90px; }
+
+h1 {
+    display: flex;
+    align-items: center;
+    margin-bottom: 40px;
+    font-size: 56px;
+}
+
+h1 img { width: 84px; margin-right: 28px; }
+
+label { display: block; margin-bottom: 12px; }
+
+.row { display: flex; }
+
+input,
+button {
+    height: 84px;
+    border: 2px solid #5c5f66;
+    border-radius: 12px;
+    background: #2e2e2e;
+    color: #ffffff;
+    font: inherit;
+}
+
+input { flex: 1; min-width: 0; margin-right: 24px; padding: 0 28px; }
+
+button {
+    padding: 0 48px;
+    border-color: transparent;
+    background: linear-gradient(90deg, #0b7285, #7048e8) border-box;
+    font-weight: 600;
+}
+
+input:focus,
+button:focus {
+    outline: 5px solid #ffffff;
+    outline-offset: 5px;
+}
+
+#message { min-height: 58px; padding-top: 14px; color: #ffa8a8; }
+
+table { width: 100%; border-collapse: collapse; background: #2e2e2e; }
+th { color: #a6a7ab; font-weight: 500; }
+th, td { padding: 16px 24px; border-bottom: 2px solid #424242; text-align: left; vertical-align: top; }
+td:first-child { width: 420px; }
+td:nth-child(2) { width: 330px; font-weight: 600; }
+td:last-child { font-size: 26px; word-break: break-word; }
+
+.ok { color: #63e6be; }
+.warn { color: #ffc078; }
+.bad { color: #ffa8a8; }
+
+#system { margin-top: 24px; color: #a6a7ab; font-size: 22px; word-break: break-word; }
+
+#player { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: #000000; }
+#video { width: 100%; height: 100%; }
+
+#stats {
+    position: absolute;
+    top: 48px;
+    left: 48px;
+    padding: 20px 28px;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.75);
+    white-space: pre-line;
+}

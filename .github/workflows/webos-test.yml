@@ -1,0 +1,31 @@
+# Builds the TV test app. Start it by hand in the Actions tab.
+name: webOS test
+
+on:
+  workflow_dispatch:
+    inputs:
+      link:
+        description: Link udostępniania, wpisany od razu w aplikacji (opcjonalny)
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: webos-test
+    steps:
+      - uses: actions/checkout@v6
+      - run: npm ci
+      - run: npm run package
+        env:
+          LINK: ${{ inputs.link }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: streamportal-webos-test
+          path: webos-test/dist/*.ipk
+          if-no-files-found: error

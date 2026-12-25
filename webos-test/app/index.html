@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8">
+    <title>StreamPortal Test</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main id="home">
+        <h1><img src="largeIcon.png" alt="">Test telewizora</h1>
+        <label for="link">Link udostępniania ze strony</label>
+        <div class="row">
+            <input id="link" type="url" placeholder="https://twoja-strona/share/…" autocomplete="off" spellcheck="false">
+            <button id="start" type="button">Sprawdź stream</button>
+        </div>
+        <p id="message" role="alert"></p>
+        <table>
+            <thead><tr><th>Test</th><th>Wynik</th><th>Szczegóły</th></tr></thead>
+            <tbody id="results"></tbody>
+        </table>
+        <p id="system"></p>
+    </main>
+    <section id="player" hidden>
+        <video id="video" playsinline></video>
+        <div id="stats"></div>
+    </section>
+    <script src="link.js"></script>
+    <script src="hls.min.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
