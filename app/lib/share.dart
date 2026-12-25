@@ -58,9 +58,9 @@ int bitrateFor(int height, int fps, ShareQuality quality) {
 /// How many times smaller the picture gets. It never grows.
 double scaleFor(int sourceHeight, int wantedHeight) => wantedHeight <= 0 || sourceHeight <= wantedHeight ? 1 : sourceHeight / wantedHeight;
 
-/// Leaves H.264 as the only video format of the offer, because every device can play it. Returns the offer as it is when it has none.
-String withOnlyH264(String sdp) {
-  final formats = {for (final match in RegExp(r'a=rtpmap:(\d+) H264/90000', caseSensitive: false).allMatches(sdp)) match.group(1)!};
+/// Leaves one video format in the offer. Returns the offer as it is when it does not have it.
+String withOnly(String codec, String sdp) {
+  final formats = {for (final match in RegExp('a=rtpmap:(\\d+) $codec/90000', caseSensitive: false).allMatches(sdp)) match.group(1)!};
   if (formats.isEmpty) return sdp;
   // The packets that repeat lost ones belong to a format too.
   for (final match in RegExp(r'a=fmtp:(\d+) apt=(\d+)').allMatches(sdp)) {
@@ -83,9 +83,9 @@ String withOnlyH264(String sdp) {
   return lines.join('\r\n');
 }
 
-/// Without a start value the picture stays small and blurred for the first half a minute. Works for H.264 formats of the offer.
-String withStartBitrate(String sdp, int kbps) {
-  for (final match in RegExp(r'a=rtpmap:(\d+) H264/90000', caseSensitive: false).allMatches(sdp).toList()) {
+/// Without a start value the picture stays small and blurred for the first half a minute.
+String withStartBitrate(String codec, String sdp, int kbps) {
+  for (final match in RegExp('a=rtpmap:(\\d+) $codec/90000', caseSensitive: false).allMatches(sdp).toList()) {
     final format = match.group(1)!;
     final parameters = RegExp('a=fmtp:$format [^\r\n]*');
     sdp = parameters.hasMatch(sdp)
@@ -93,6 +93,12 @@ String withStartBitrate(String sdp, int kbps) {
         : sdp.replaceFirst(match.group(0)!, '${match.group(0)}\r\na=fmtp:$format x-google-start-bitrate=$kbps');
   }
   return sdp;
+}
+
+/// Every device can play H.264, but some phones cannot make it. VP8 they all can.
+Future<String> _videoCodec() async {
+  final codecs = (await getRtpSenderCapabilities('video')).codecs ?? const <RTCRtpCodecCapability>[];
+  return codecs.any((codec) => codec.mimeType.toLowerCase() == 'video/h264') ? 'H264' : 'VP8';
 }
 
 /// What really goes to the server.
@@ -403,7 +409,8 @@ class ScreenShare extends ChangeNotifier {
 
       final sdp = offer['sdp'] as Map<String, dynamic>;
       final media = _media!;
-      final video = withStartBitrate(withOnlyH264(sdp['sdp'] as String), _maxBitrate() * 6 ~/ 10000);
+      final codec = await _videoCodec();
+      final video = withStartBitrate(codec, withOnly(codec, sdp['sdp'] as String), _maxBitrate() * 6 ~/ 10000);
       await peer.setRemoteDescription(RTCSessionDescription(video, sdp['type'] as String));
       for (final track in [...media.getTracks(), ...?_sound?.getTracks()]) {
         await peer.addTrack(track, media);

@@ -99,4 +99,4 @@ jobs:
           working-directory: app
           script: bash smoke/run.sh
       - if: always()
-        run: cat site.log ffmpeg.log || true; docker logs ome 2>&1 | tail -40
+        run: cat site.log ffmpeg.log || true; docker logs ome 2>&1 | tail -80
