@@ -152,13 +152,29 @@ Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
 Save-Screen 'tray' | Out-Null
 if ([Native]::IsWindowVisible($window)) { throw 'FAILED: the window did not hide' }
-# A hidden app tells about streams. The notices are checked in the pictures.
+# The machine does not show notices, because it is set not to disturb. Windows still keeps them in its list.
+function Test-Notice([string] $Text) {
+    foreach ($file in Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Windows\Notifications\wpndatabase.db*") {
+        $source = [System.IO.File]::Open($file.FullName, 'Open', 'Read', 'ReadWrite,Delete')
+        $copy = New-Object System.IO.MemoryStream
+        $source.CopyTo($copy)
+        $source.Close()
+        if ([System.Text.Encoding]::UTF8.GetString($copy.ToArray()).Contains($Text)) { return $true }
+    }
+    return $false
+}
+
+# A hidden app tells about streams.
+if (Test-Notice 'Ewa nadaje') { throw 'FAILED: a notice came too early' }
 Invoke-WebRequest -Method Post http://127.0.0.1:4004/test/live | Out-Null
 Start-Sleep 8
 Save-Screen 'notice-started' | Out-Null
+if (!(Test-Notice 'Ewa nadaje')) { throw 'FAILED: no notice about a new stream' }
 Invoke-WebRequest -Method Post http://127.0.0.1:4004/test/live | Out-Null
 Start-Sleep 13
 Save-Screen 'notice-ended' | Out-Null
+if (!(Test-Notice 'Koniec streamu')) { throw 'FAILED: no notice about the end' }
+Write-Host 'Icon: both notices are in the list of Windows'
 Assert-Running 'after the notices'
 # Another start brings it back.
 $second = Start-Process $App -PassThru
