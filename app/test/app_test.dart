@@ -8,6 +8,7 @@ import 'package:satr/api.dart';
 import 'package:satr/home_page.dart';
 import 'package:satr/login_page.dart';
 import 'package:satr/ome_player.dart';
+import 'package:satr/stream_grid.dart';
 import 'package:satr/tv_scanner_page.dart';
 import 'package:satr/widgets.dart';
 
@@ -45,6 +46,20 @@ void main() {
 
   test('attempts slow down, but not without end', () {
     expect([for (var i = 0; i < 6; i++) retryDelay(i).inSeconds], [2, 4, 8, 15, 15, 15]);
+  });
+
+  test('streams share the window without covering each other', () {
+    const wide = Size(1600, 900);
+    expect([for (var count = 1; count <= 6; count++) bestColumns(count, wide)], [1, 2, 2, 2, 3, 3]);
+    expect(bestColumns(2, const Size(600, 900)), 1);
+    for (var count = 1; count <= 9; count++) {
+      final cells = gridCells(count, wide);
+      expect(cells.length, count);
+      for (final (index, cell) in cells.indexed) {
+        expect((Offset.zero & wide).inflate(.01).contains(cell.bottomRight), isTrue);
+        expect(cells.skip(index + 1).any(cell.overlaps), isFalse);
+      }
+    }
   });
 
   test('colors that are not colors are ignored', () {

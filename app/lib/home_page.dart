@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'api.dart';
 import 'device.dart';
+import 'stream_grid.dart';
 import 'theme.dart';
 import 'tv_scanner_page.dart';
 import 'watch_page.dart';
@@ -27,6 +30,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Timer? _timer;
   bool _watching = false;
 
+  /// On a computer: the streams shown under the bar, in the order they were chosen.
+  final List<LiveStream> _open = [];
+  int? _expanded;
+  bool _fullScreen = false;
+  final _keyboard = FocusNode();
+
   @override
   void initState() {
     super.initState();
@@ -38,6 +47,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _keyboard.dispose();
+    if (_open.isNotEmpty) unawaited(WakelockPlus.disable());
+    if (_fullScreen) unawaited(setFullScreen(false));
     super.dispose();
   }
 
@@ -81,6 +93,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
     _watching = false;
     if (mounted) _resume();
+  }
+
+  void _toggle(LiveStream stream) {
+    setState(() {
+      final shown = _open.any((item) => item.id == stream.id);
+      shown ? _open.removeWhere((item) => item.id == stream.id) : _open.add(stream);
+    });
+    if (_open.isEmpty || _expanded == stream.id) _setFullScreen(false);
+    unawaited(WakelockPlus.toggle(enable: _open.isNotEmpty));
+    _keyboard.requestFocus();
+  }
+
+  /// Fills the screen with one stream, or with all of them when [only] is null.
+  void _setFullScreen(bool on, {int? only}) {
+    setState(() {
+      _fullScreen = on;
+      _expanded = on ? only : null;
+    });
+    unawaited(setFullScreen(on));
+    _keyboard.requestFocus();
   }
 
   void _showAccount() {
@@ -141,20 +173,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final streams = _streams;
     final account = _account;
+    if (isComputer) return _buildComputer(streams, account);
     return Scaffold(
-      appBar: AppBar(
-        title: const Logo(height: 22),
-        actions: [
-          IconButton(
-            tooltip: 'Konto',
-            onPressed: _showAccount,
-            icon: account == null
-                ? const Icon(Icons.account_circle_outlined)
-                : Avatar(name: account.name, photo: widget.api.resolve(account.avatar), color: account.color, size: 32),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
+      appBar: AppBar(title: const Logo(height: 22), actions: _accountButton(account)),
       body: RefreshIndicator(
         onRefresh: _load,
         child: streams == null || streams.isEmpty
@@ -181,10 +202,136 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  List<Widget> _accountButton(Account? account) => [
+    IconButton(
+      tooltip: 'Konto',
+      onPressed: _showAccount,
+      icon: account == null ? const Icon(Icons.account_circle_outlined) : Avatar(name: account.name, photo: widget.api.resolve(account.avatar), color: account.color, size: 32),
+    ),
+    const SizedBox(width: 4),
+  ];
+
+  /// Like the site: the streams on the bar, and the chosen ones under it.
+  Widget _buildComputer(List<LiveStream>? streams, Account? account) {
+    // A stream that ended stays on the bar while it is open, so it can be closed there too.
+    final choices = [...?streams, ..._open.where((item) => !(streams ?? const []).any((stream) => stream.id == item.id))];
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () => _setFullScreen(false),
+        const SingleActivator(LogicalKeyboardKey.keyF): () => _setFullScreen(!_fullScreen && _open.isNotEmpty),
+      },
+      child: Focus(
+        focusNode: _keyboard,
+        autofocus: true,
+        child: Scaffold(
+          appBar: _fullScreen
+              ? null
+              : AppBar(
+                  title: Row(
+                    children: [
+                      const Logo(height: 22),
+                      const SizedBox(width: 24),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final stream in choices)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: _StreamChip(
+                                    stream: stream,
+                                    photo: widget.api.resolve(stream.ownerAvatar),
+                                    selected: _open.any((item) => item.id == stream.id),
+                                    onTap: () => _toggle(stream),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  actions: [
+                    if (_open.length > 1) IconButton(tooltip: 'Wszystkie na cały ekran (F)', onPressed: () => _setFullScreen(true), icon: const Icon(Icons.fullscreen)),
+                    ..._accountButton(account),
+                  ],
+                ),
+          body: _open.isEmpty
+              ? Center(
+                  child: streams == null || streams.isEmpty || _error.isNotEmpty
+                      ? _placeholder(streams)
+                      : const Notice(icon: Icons.live_tv_outlined, title: 'Wybierz stream', text: 'Kliknij jeden lub kilka na górze, a pokażą się obok siebie.'),
+                )
+              : StreamGrid(
+                  api: widget.api,
+                  streams: _open,
+                  expanded: _expanded,
+                  onExpand: (id) => _setFullScreen(_expanded != id, only: id),
+                  onClose: (id) => _toggle(_open.firstWhere((stream) => stream.id == id)),
+                  onSignedOut: widget.onSignedOut,
+                ),
+        ),
+      ),
+    );
+  }
+
   Widget _placeholder(List<LiveStream>? streams) {
     if (_error.isNotEmpty) return Notice(icon: Icons.wifi_off, title: 'Nie widać streamów', text: _error, action: 'Spróbuj ponownie', onAction: _load);
     if (streams == null) return const CircularProgressIndicator();
     return const Notice(icon: Icons.live_tv_outlined, title: 'Nikt teraz nie nadaje', text: 'Streamy pojawią się tutaj same.');
+  }
+}
+
+class _StreamChip extends StatelessWidget {
+  const _StreamChip({required this.stream, required this.photo, required this.selected, required this.onTap});
+  final LiveStream stream;
+  final String photo;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Tooltip(
+        message: stream.ownerName,
+        child: Material(
+          color: selected ? scheme.primaryContainer : scheme.surfaceContainer,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(color: selected ? scheme.primary : scheme.outlineVariant),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  Avatar(name: stream.ownerName.isEmpty ? stream.name : stream.ownerName, photo: photo, color: stream.ownerColor, size: 26),
+                  if (stream.serverName.isNotEmpty) ServerIcon(icon: stream.serverIcon, name: stream.serverName, size: 20),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 180),
+                    child: Text(
+                      stream.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(color: selected ? scheme.onPrimaryContainer : scheme.onSurface),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

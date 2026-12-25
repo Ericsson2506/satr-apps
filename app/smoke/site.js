@@ -1,4 +1,4 @@
-// Stands in for the site: one account, one live stream, and every login is approved at once.
+// Stands in for the site: one account, two live streams, and every login is approved at once.
 const http = require('node:http');
 
 const stream = {
@@ -18,7 +18,7 @@ const answers = {
     },
     'POST /api/devices/login/token': { status: 'approved', token: 'key' },
     'GET /api/devices/me': { id: 1, name: 'Ola', username: 'ola', avatarUrl: '', color: '#1098ad' },
-    'GET /api/streams': [stream],
+    'GET /api/streams': [stream, { ...stream, id: 2, name: 'Drugi', owner_display_name: 'Kuba', owner_color: '#c2410c' }],
     'POST /api/ome/token': { token: 'playback' },
 };
 

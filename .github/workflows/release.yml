@@ -1,0 +1,53 @@
+# Adds the apps to a published release. They are the files that passed the tests on main.
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag wydania, na przykład v0.3.0
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ inputs.tag || github.event.release.tag_name }}
+      - name: Take the tested apps
+        run: |
+          version=$(sed -n 's/^version: \([0-9.]*\).*/\1/p' app/pubspec.yaml)
+          if [ "$TAG" != "v$version" ]; then echo "::error::The tag is $TAG, but the app has version $version"; exit 1; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          mkdir -p files
+          # take <workflow> <file>
+          take() {
+            run=$(gh api "repos/$GH_REPO/actions/workflows/$1/runs?head_sha=$(git rev-parse HEAD)&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+            if [ -z "$run" ]; then echo "::error::$1 has no successful run for this commit"; return 1; fi
+            read -r id digest <<< "$(gh api "repos/$GH_REPO/actions/runs/$run/artifacts?per_page=100" --jq ".artifacts[] | select(.name == \"$2\") | \"\(.id) \(.digest)\"")"
+            if [ -z "$id" ]; then echo "::error::$1 made no $2"; return 1; fi
+            # The file itself, because it was uploaded without packing.
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "files/$2"
+            echo "${digest#sha256:}  files/$2" | sha256sum --check
+          }
+          take android.yml "satr-$version.apk"
+          take windows.yml "satr-$version-setup.exe"
+      - name: Build the TV test app
+        working-directory: webos-test
+        run: |
+          npm ci
+          npm run package
+          cp dist/*.ipk "../files/satr-$VERSION-webos-test.ipk"
+      - run: gh release upload "$TAG" files/* --clobber

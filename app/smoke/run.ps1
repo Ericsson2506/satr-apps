@@ -1,4 +1,4 @@
-# Opens a stream in the Windows app and checks that the picture moves.
+# Opens two streams next to each other in the Windows app and checks that both pictures move.
 param([Parameter(Mandatory)] [string] $App)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -15,7 +15,7 @@ public static class Native {
 }
 '@
 
-# Screenshots go to the log as small base64 pictures. Returns the content of the middle of the screen.
+# Screenshots go to the log as small base64 pictures. Returns the content of the upper and the lower stream.
 function Save-Screen([string] $Name) {
     $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $picture = New-Object System.Drawing.Bitmap $size.Width, $size.Height
@@ -24,8 +24,15 @@ function Save-Screen([string] $Name) {
     $stream = New-Object System.IO.MemoryStream
     $small.Save($stream, [System.Drawing.Imaging.ImageFormat]::Jpeg)
     Write-Host "SCREEN $Name $([Convert]::ToBase64String($stream.ToArray()))"
-    $colors = foreach ($x in 1..9) { $picture.GetPixel(100 + 60 * $x, 350).ToArgb() }
-    return $colors -join ' '
+    # The window is 800x700 and the streams are one above the other.
+    return @(foreach ($y in 230, 540) { (1..9 | ForEach-Object { $picture.GetPixel(160 + 50 * $_, $y).ToArgb() }) -join ' ' })
+}
+
+function Invoke-Click([int] $X, [int] $Y) {
+    [Native]::SetCursorPos($X, $Y) | Out-Null
+    Start-Sleep 1
+    [Native]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero)
+    [Native]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
 }
 
 function Assert-Running([string] $When) {
@@ -49,16 +56,16 @@ Assert-Running 'at start'
 [Native]::SetForegroundWindow($process.MainWindowHandle) | Out-Null
 Start-Sleep 3
 Save-Screen 'list' | Out-Null
-[Native]::SetCursorPos(300, 180) | Out-Null
-Start-Sleep 1
-[Native]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero)
-[Native]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
-Start-Sleep 12
+Invoke-Click 145 58
+Start-Sleep 6
 Assert-Running 'after opening a stream'
+Invoke-Click 265 58
+Start-Sleep 10
+Assert-Running 'after opening the second stream'
 $first = Save-Screen 'playing'
 Start-Sleep 2
 $second = Save-Screen 'later'
-if ($first -eq $second) { throw 'FAILED: the picture does not move' }
+foreach ($i in 0, 1) { if ($first[$i] -eq $second[$i]) { throw "FAILED: picture $($i + 1) does not move" } }
 [System.Windows.Forms.SendKeys]::SendWait('f')
 Start-Sleep 3
 Assert-Running 'in full screen'
