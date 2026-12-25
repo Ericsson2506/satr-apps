@@ -11,8 +11,7 @@ Aplikacje do oglądania streamów z [SATR](https://github.com/Ericsson2506/satr-
 ## Nowe wydanie
 
 1. Podnieś `version` w `app/pubspec.yaml` i wyślij zmiany na `main`.
-2. Poczekaj, aż **Android** i **Windows** w **Actions** skończą się powodzeniem.
-3. Opublikuj wydanie z tagiem `v<wersja>`, na przykład `v0.3.0`. Pliki dołączą się same po około minucie.
-4. Na stronie SATR podmień pliki w **Ustawienia → Profil → Aplikacje**.
+2. Opublikuj wydanie z tagiem `v<wersja>`, na przykład `v0.4.0`. Pliki dołączą się same, gdy **Android** i **Windows** w **Actions** przejdą testy.
+3. Na stronie SATR podmień pliki w **Ustawienia → Profil → Aplikacje**.
 
 Gdy pliki się nie dołączą, uruchom **Actions → Release → Run workflow** i podaj tag.
