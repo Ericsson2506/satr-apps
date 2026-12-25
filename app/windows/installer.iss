@@ -19,7 +19,8 @@ UninstallDisplayName=SATR
 WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
-CloseApplications=yes
+; Without a question, also when the app does not answer.
+CloseApplications=force
 OutputDir=..\build
 OutputBaseFilename=satr-{#Version}-setup
 

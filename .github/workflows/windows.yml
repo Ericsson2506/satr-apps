@@ -55,6 +55,7 @@ jobs:
           & $compiler /Qp "/DVersion=$version" windows\installer.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Install, start, update and remove the app
+        timeout-minutes: 5
         run: |
           $setup = Get-Item build\satr-*-setup.exe
           Start-Process $setup.FullName '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
@@ -65,7 +66,9 @@ jobs:
           Start-Sleep 6
           if ($app.HasExited) { throw "The installed app closed with code $($app.ExitCode)" }
           # An update over the running app, the way the app starts it.
-          Start-Process $setup.FullName '/SILENT /RELAUNCH=1' -Wait
+          # Not -Wait: that would wait for the app the installer starts too.
+          $update = Start-Process $setup.FullName '/SILENT /RELAUNCH=1' -PassThru
+          if (!$update.WaitForExit(120000)) { throw 'The update did not end' }
           Start-Sleep 6
           if (!$app.HasExited) { throw 'The update left the old app open' }
           $app = Get-Process satr -ErrorAction SilentlyContinue
