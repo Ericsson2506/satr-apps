@@ -65,9 +65,10 @@ Future<bool> askToShare({required bool sound}) async => await _phone.invokeMetho
 /// Android shares the screen only while a notification says so.
 Future<void> startShareService() => _phone.invokeMethod('startShareService');
 
-/// Watches for the end of the capture, and replaces the microphone with the sound of other apps.
+/// Fits the picture to the [height] and to what the phone can send, watches for the end of the capture, and replaces the microphone with the sound of other apps.
 /// Returns false when the sound is not available, and then nothing may be recorded.
-Future<bool> attachToCapture({required bool sound}) async => await _phone.invokeMethod<bool>('attachToCapture', sound) ?? false;
+Future<bool> attachToCapture({required bool sound, required int height, required int fps}) async =>
+    await _phone.invokeMethod<bool>('attachToCapture', {'sound': sound, 'height': height, 'fps': fps}) ?? false;
 
 Future<void> detachFromCapture() => _phone.invokeMethod('detachFromCapture');
 

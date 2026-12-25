@@ -42,6 +42,9 @@ fail() {
 adb install -r app-release.apk
 # The tip about full screen would cover the app.
 adb shell settings put secure immersive_mode_confirmations confirmed
+# As long as real phones are, and not a multiple of 16.
+adb shell wm size 540x1194
+adb shell wm density 240
 adb logcat -c
 adb shell am start -W -n "$app/.MainActivity"
 tap 'Otwórz stronę logowania' || fail 'no login page'
@@ -82,12 +85,13 @@ tap 'android:id/button1' || fail 'Android did not ask for consent'
 sleep 10
 [ "$(adb shell pidof "$app")" = "$process" ] || fail 'the app closed after sharing the screen'
 [ "$(requests 'POST /api/streams ')" = 1 ] || fail 'the shared screen is not on the list'
+adb logcat -d | grep 'Sharing the screen: 528x1184 of 540x1194' || fail 'the picture was not fitted to the encoder'
 adb logcat -d | grep -m1 'Sharing the sound' || fail 'the sound of other apps is not read'
 tap 'Udostępniasz ekran' || fail 'the app does not show that it shares'
 sleep 3
 shot sharing
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-adb shell cat /sdcard/ui.xml | grep -oE '[0-9]+×[0-9]+, [0-9]+ kl[^&"]*' || fail 'the app does not know what it sends'
+adb shell cat /sdcard/ui.xml | grep -oE '[1-9][0-9]*×[0-9]+, [1-9][0-9]* kl[^&"]*' || fail 'the app does not know what it sends'
 # Another app is on the screen, and the sharing goes on. Whether its sound arrives is only reported: some images have no browser.
 adb shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run --autoplay-policy=no-user-gesture-required" > /data/local/tmp/chrome-command-line'
 adb shell am set-debug-app --persistent com.android.chrome

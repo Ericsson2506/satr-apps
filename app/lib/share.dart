@@ -96,18 +96,19 @@ String withStartBitrate(String codec, String sdp, int kbps) {
 }
 
 /// Every device can play H.264, but some phones cannot make it. VP8 they all can.
-Future<String> _videoCodec() async {
+Future<String> _bestCodec() async {
   final codecs = (await getRtpSenderCapabilities('video')).codecs ?? const <RTCRtpCodecCapability>[];
   return codecs.any((codec) => codec.mimeType.toLowerCase() == 'video/h264') ? 'H264' : 'VP8';
 }
 
 /// What really goes to the server.
 class ShareStats {
-  const ShareStats({required this.width, required this.height, required this.fps, required this.kbps, required this.limitedBy});
+  const ShareStats({required this.width, required this.height, required this.fps, required this.kbps, required this.codec, required this.limitedBy});
   final int width;
   final int height;
   final int fps;
   final int kbps;
+  final String codec;
 
   /// "cpu" or "bandwidth" when the computer or the network is too slow, otherwise "none".
   final String limitedBy;
@@ -125,6 +126,9 @@ final _quietAudio = AndroidAudioConfiguration(
 const _transports = ['', 'tcp', 'relay'];
 const _connectTimeout = Duration(seconds: 8);
 const _lostAfter = Duration(seconds: 8);
+
+/// Seconds without a single picture sent, after which something else is tried.
+const _noPictureLimit = 5;
 const _reconnectFor = Duration(minutes: 2);
 const _reconnectEvery = Duration(seconds: 2);
 
@@ -164,6 +168,10 @@ class ScreenShare extends ChangeNotifier {
 
   /// The connection broke before it was in use.
   bool _lost = false;
+
+  /// Null until the first connection.
+  String? _codec;
+  int _noPicture = 0;
   bool _disposed = false;
 
   bool get isActive => state != ShareState.idle;
@@ -180,6 +188,7 @@ class ScreenShare extends ChangeNotifier {
     _account = account;
     error = '';
     stats = null;
+    _codec = null;
     _set(ShareState.starting);
     try {
       final media = isComputer ? await _captureComputer(next) : await _capturePhone(next, run);
@@ -227,7 +236,7 @@ class ScreenShare extends ChangeNotifier {
     }
     _media = media;
     // Without the replaced sound there is no track, so the microphone never reaches the stream.
-    if (await attachToCapture(sound: next.sound && sound) && run == _run) {
+    if (await attachToCapture(sound: next.sound && sound, height: next.height, fps: next.fps) && run == _run) {
       final recording = await navigator.mediaDevices.getUserMedia({
         'audio': {'echoCancellation': false, 'noiseSuppression': false, 'autoGainControl': false},
         'video': false,
@@ -409,7 +418,7 @@ class ScreenShare extends ChangeNotifier {
 
       final sdp = offer['sdp'] as Map<String, dynamic>;
       final media = _media!;
-      final codec = await _videoCodec();
+      final codec = _codec ??= await _bestCodec();
       final video = withStartBitrate(codec, withOnly(codec, sdp['sdp'] as String), _maxBitrate() * 6 ~/ 10000);
       await peer.setRemoteDescription(RTCSessionDescription(video, sdp['type'] as String));
       for (final track in [...media.getTracks(), ...?_sound?.getTracks()]) {
@@ -426,6 +435,7 @@ class ScreenShare extends ChangeNotifier {
       _scale = 1;
       await _applyLimits();
       _bytes = 0;
+      _noPicture = 0;
       _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => unawaited(_readStats(run, peer)));
     }
 
@@ -506,14 +516,23 @@ class ScreenShare extends ChangeNotifier {
         final kbps = _bytes == 0 ? 0 : (bytes - _bytes) * 8 ~/ milliseconds;
         _bytes = bytes;
         _bytesAt = now;
+        // Some phones say that they can make H.264 and then give no picture, without any error.
+        _noPicture = number(report, 'framesEncoded') > 0 ? 0 : _noPicture + 1;
         stats = ShareStats(
           width: number(report, 'frameWidth').toInt(),
           height: number(report, 'frameHeight').toInt(),
           fps: number(report, 'framesPerSecond').round(),
           kbps: kbps,
+          codec: _codec ?? '',
           limitedBy: '${report.values['qualityLimitationReason'] ?? 'none'}',
         );
       }
+    }
+    if (_noPicture >= _noPictureLimit && state == ShareState.live) {
+      if (_codec == 'VP8') return _fail('Nie udało się wysłać obrazu ekranu. Spróbuj ponownie.');
+      debugPrint('No picture in $_codec, trying VP8');
+      _codec = 'VP8';
+      return _reconnect(run);
     }
     if (current() && !_disposed) notifyListeners();
   }

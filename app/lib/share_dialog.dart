@@ -334,7 +334,7 @@ class _ShareStatus extends StatelessWidget {
           children: [
             Text(share.settings?.sourceName ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
             if (stats != null && share.state == ShareState.live)
-              Text('${stats.width}×${stats.height}, ${stats.fps} kl./s, ${(stats.kbps / 1000).toStringAsFixed(1).replaceAll('.', ',')} Mb/s'),
+              Text('${stats.width}×${stats.height}, ${stats.fps} kl./s, ${(stats.kbps / 1000).toStringAsFixed(1).replaceAll('.', ',')} Mb/s, ${stats.codec}'),
             if (hint.isNotEmpty) Text(hint, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             Text(
               isComputer

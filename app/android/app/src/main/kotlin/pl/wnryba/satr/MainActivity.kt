@@ -6,17 +6,22 @@ import android.media.projection.MediaProjection
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.DisplayMetrics
 import com.cloudwebrtc.webrtc.FlutterWebRTCPlugin
+import com.cloudwebrtc.webrtc.OrientationAwareScreenCapturer
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import org.webrtc.CapturerObserver
+import org.webrtc.SurfaceTextureHelper
 
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var asked: (() -> Unit)? = null
     private var projection: MediaProjection? = null
     private var sound: DeviceSound? = null
+    private var picture: ScreenPicture? = null
     private val updater by lazy { Updater(this) }
 
     /** Android or the person ended the capture outside the app. */
@@ -57,7 +62,7 @@ class MainActivity : FlutterActivity() {
             "startShareService" -> ShareService.start(this) { error ->
                 if (error == null) result.success(null) else result.error("service", error, null)
             }
-            "attachToCapture" -> result.success(attach(call.arguments == true))
+            "attachToCapture" -> result.success(attach(call.argument<Boolean>("sound") == true, call.argument<Int>("height") ?: 0, call.argument<Int>("fps") ?: 30))
             "detachFromCapture" -> {
                 detach()
                 result.success(null)
@@ -94,9 +99,11 @@ class MainActivity : FlutterActivity() {
         answer?.invoke()
     }
 
-    private fun attach(withSound: Boolean): Boolean {
+    private fun attach(withSound: Boolean, height: Int, fps: Int): Boolean {
         detach()
-        val current = findProjection() ?: return false
+        val capturer = findCapturer() ?: return false
+        adjustPicture(capturer, height, fps)
+        val current = read(capturer, "mediaProjection") as? MediaProjection ?: return false
         projection = current
         current.registerCallback(captureEnd, Handler(Looper.getMainLooper()))
         if (!withSound || !DeviceSound.isSupported) return false
@@ -120,17 +127,39 @@ class MainActivity : FlutterActivity() {
         projection = null
         sound?.close()
         sound = null
+        picture?.close()
+        picture = null
+    }
+
+    private fun adjustPicture(capturer: OrientationAwareScreenCapturer, height: Int, fps: Int) = try {
+        val screen = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealMetrics(screen)
+        val helper = read(capturer, "surfaceTextureHelper") as SurfaceTextureHelper
+        val next = ScreenPicture(helper, read(capturer, "capturerObserver") as CapturerObserver)
+        capturer.javaClass.getDeclaredField("capturerObserver").apply { isAccessible = true }.set(capturer, next)
+        // In the thread of the frames: from another one the capturer could wait for itself.
+        helper.handler.post {
+            try {
+                ScreenPicture.fit(capturer, screen.widthPixels, screen.heightPixels, height, fps)
+            } catch (error: RuntimeException) {
+                android.util.Log.w("SATR", "The size of the picture cannot be changed", error)
+            }
+        }
+        next.start()
+        picture = next
+    } catch (error: Exception) {
+        android.util.Log.w("SATR", "The picture cannot be adjusted", error)
     }
 
     /**
      * The capture the plugin has just started. Android gives one for each consent, and the plugin does not share it.
      * Without it the picture still works.
      */
-    private fun findProjection(): MediaProjection? = try {
+    private fun findCapturer(): OrientationAwareScreenCapturer? = try {
         val capturers = read(read(read(FlutterWebRTCPlugin.sharedSingleton, "methodCallHandler"), "getUserMediaImpl"), "mVideoCapturers")
         (capturers as Map<*, *>).values.firstNotNullOfOrNull { info ->
-            val capturer = read(info, "capturer")
-            if (capturer?.javaClass?.simpleName == "OrientationAwareScreenCapturer") read(capturer, "mediaProjection") as? MediaProjection else null
+            (read(info, "capturer") as? OrientationAwareScreenCapturer)?.takeIf { read(it, "mediaProjection") != null }
         }
     } catch (error: ReflectiveOperationException) {
         android.util.Log.w("SATR", "The capture was not found", error)
