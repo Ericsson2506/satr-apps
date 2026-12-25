@@ -27,6 +27,9 @@ const answers = {
     'POST /api/streams': { id: 3 },
     'DELETE /api/streams/3': { success: true },
     'GET /api/streams': [stream, { ...stream, id: 2, name: 'Drugi', owner_display_name: 'Kuba', owner_color: '#c2410c' }],
+    'POST /api/presence': { users: [{ userId: 1, displayName: 'Ola', avatarUrl: '', color: '#1098ad' }, { userId: 2, displayName: 'Kuba', avatarUrl: '', color: '#c2410c' }] },
+    'GET /api/streams/1/viewers': { viewers: [{ userId: 2, displayName: 'Kuba', avatarUrl: '', color: '#c2410c' }] },
+    'GET /api/streams/2/viewers': { viewers: [] },
     'POST /api/ome/token': { token: 'playback' },
 };
 

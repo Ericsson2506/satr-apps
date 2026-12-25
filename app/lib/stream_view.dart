@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'device.dart';
 import 'ome_player.dart';
+import 'presence.dart';
+import 'widgets.dart';
 
 const _controlsVisibleFor = Duration(seconds: 4);
 
@@ -49,16 +51,41 @@ class _StreamViewState extends State<StreamView> with WidgetsBindingObserver {
   bool _controls = true;
   Timer? _hide;
 
+  /// Null when the site does not say who watches.
+  List<Person>? _viewers;
+  bool _showViewers = false;
+  Timer? _viewersTimer;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _player.addListener(_onPlayer);
     unawaited(_player.start());
+    _followViewers();
+  }
+
+  void _followViewers() {
+    _viewersTimer?.cancel();
+    _viewersTimer = Timer.periodic(presenceEvery, (_) => unawaited(_loadViewers()));
+    unawaited(_loadViewers());
+    // By then the site knows about this app too.
+    unawaited(Future<void>.delayed(const Duration(seconds: 2), _loadViewers));
+  }
+
+  Future<void> _loadViewers() async {
+    if (!mounted) return;
+    try {
+      final viewers = await widget.api.viewers(widget.stream.id);
+      if (mounted) setState(() => _viewers = viewers);
+    } catch (_) {
+      // The picture matters more. The player says when something is wrong.
+    }
   }
 
   @override
   void dispose() {
+    _viewersTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _hide?.cancel();
     _player.removeListener(_onPlayer);
@@ -69,8 +96,14 @@ class _StreamViewState extends State<StreamView> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused) unawaited(_player.stop());
-    if (state == AppLifecycleState.resumed) unawaited(_player.start());
+    if (state == AppLifecycleState.paused) {
+      unawaited(_player.stop());
+      _viewersTimer?.cancel();
+    }
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_player.start());
+      _followViewers();
+    }
   }
 
   void _onPlayer() {
@@ -129,11 +162,83 @@ class _StreamViewState extends State<StreamView> with WidgetsBindingObserver {
                 child: Align(alignment: Alignment.topCenter, child: _bar()),
               ),
             ),
+            if (playing && _viewers != null) ..._viewerWidgets(_viewers!),
           ],
         ),
       ),
     );
   }
+
+  /// Like on the site: the number in the corner, and the names after a click.
+  List<Widget> _viewerWidgets(List<Person> viewers) => [
+    Positioned(
+      right: 12,
+      bottom: 12,
+      child: SafeArea(
+        child: Tooltip(
+          message: 'Pokaż listę oglądających',
+          child: Material(
+            color: Colors.black54,
+            shape: const StadiumBorder(side: BorderSide(color: Colors.white24)),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => setState(() => _showViewers = !_showViewers),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    const Icon(Icons.group_outlined, size: 18, color: Colors.white),
+                    Text(
+                      '${viewers.length}',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    if (_showViewers)
+      Positioned(
+        right: 12,
+        // Under the bar and above the number, also in a small window.
+        top: 60,
+        bottom: 60,
+        child: SafeArea(
+          child: Align(
+            alignment: Alignment.bottomRight,
+            child: Container(
+              width: 240,
+              constraints: const BoxConstraints(maxHeight: 280),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.black87,
+                border: Border.all(color: Colors.white24),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Oglądają (${viewers.length})',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  Flexible(
+                    child: PeopleList(people: viewers, api: widget.api, color: Colors.white, size: 24, empty: 'Brak aktywnych widzów'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+  ];
 
   Widget _bar() {
     final stream = _player.stream;

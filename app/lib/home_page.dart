@@ -6,6 +6,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'api.dart';
 import 'device.dart';
+import 'presence.dart';
 import 'share.dart';
 import 'share_dialog.dart';
 import 'stream_grid.dart';
@@ -46,8 +47,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// Whether the bar covers the streams. Without streams it is always there.
   bool _bar = false;
+  late final _presence = Presence(widget.api)
+    ..addListener(() {
+      if (mounted) setState(() {});
+    });
   late final _share = ScreenShare(widget.api)..addListener(_onShare);
   bool _sharing = false;
+  bool _present = false;
+
+  /// On a phone: the stream on its own page.
+  int? _watchedStream;
 
   /// A closed window of a computer stays in the background, where it plays nothing.
   bool _hidden = false;
@@ -64,11 +73,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (!mounted || hidden == _hidden) return;
         setState(() => _hidden = hidden);
         unawaited(WakelockPlus.toggle(enable: _open.isNotEmpty && !hidden));
+        _updatePresence();
         if (!hidden) unawaited(_askToUpdate());
       },
     );
     WidgetsBinding.instance.addObserver(this);
     _resume();
+    _updatePresence();
   }
 
   @override
@@ -76,6 +87,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _keyboard.dispose();
+    _presence.dispose();
     stopListeningToDevice();
     _share.dispose();
     if (isComputer) unawaited(setSharing(false));
@@ -87,7 +99,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _resume();
+    if (!isComputer && (state == AppLifecycleState.resumed || state == AppLifecycleState.paused)) {
+      _hidden = state == AppLifecycleState.paused;
+      _updatePresence();
+    }
     if (state == AppLifecycleState.paused && !isComputer) _timer?.cancel();
+  }
+
+  /// Someone is online with the app in front of them, or while they share the screen from the background.
+  void _updatePresence() {
+    final watching = _watchedStream;
+    _presence.watch(_hidden ? const [] : [..._open.map((stream) => stream.id), ?watching]);
+    if (_hidden && !_share.isActive) {
+      _presence.stop();
+      _present = false;
+    } else if (!_present) {
+      _present = true;
+      _presence.start();
+    }
   }
 
   void _resume() {
@@ -117,6 +146,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _watch(LiveStream stream) async {
     _watching = true;
+    _watchedStream = stream.id;
+    _updatePresence();
     _timer?.cancel();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -124,13 +155,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
     );
     _watching = false;
-    if (mounted) _resume();
+    _watchedStream = null;
+    if (!mounted) return;
+    _updatePresence();
+    _resume();
   }
 
   void _onShare() {
     if (!mounted) return;
     if (_share.isActive != _sharing) {
       _sharing = _share.isActive;
+      _updatePresence();
       if (isComputer) unawaited(setSharing(_sharing));
       if (isComputer && _share.error.isNotEmpty) unawaited(showWindow());
     }
@@ -200,6 +235,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final shown = _open.any((item) => item.id == stream.id);
       shown ? _open.removeWhere((item) => item.id == stream.id) : _open.add(stream);
     });
+    _updatePresence();
     if (_open.isEmpty || _expanded == stream.id) _setFullScreen(false);
     unawaited(WakelockPlus.toggle(enable: _open.isNotEmpty));
     _keyboard.requestFocus();
@@ -304,7 +340,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (!popped) unawaited(moveToBack());
       },
       child: Scaffold(
-        appBar: AppBar(title: const Logo(height: 22), actions: [..._shareButton(account), ..._accountButton(account)]),
+        appBar: AppBar(title: const Logo(height: 22), actions: [..._onlineButton(), ..._shareButton(account), ..._accountButton(account)]),
         body: RefreshIndicator(
           onRefresh: _load,
           child: streams == null || streams.isEmpty
@@ -331,6 +367,40 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
     );
   }
+
+  List<Widget> _onlineButton() {
+    final people = _presence.people;
+    if (people == null) return const [];
+    return [
+      Tooltip(
+        message: 'Użytkownicy online',
+        child: TextButton.icon(
+          onPressed: _showOnline,
+          style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
+          icon: const Icon(Icons.group_outlined),
+          label: Text(isComputer ? 'Online: ${people.length}' : '${people.length}'),
+        ),
+      ),
+    ];
+  }
+
+  void _showOnline() => showDialog<void>(
+    context: context,
+    builder: (context) => ListenableBuilder(
+      listenable: _presence,
+      builder: (context, _) {
+        final people = _presence.people ?? const [];
+        return AlertDialog(
+          title: Text('Użytkownicy online (${people.length})'),
+          content: SizedBox(
+            width: 320,
+            child: PeopleList(people: people, api: widget.api, empty: 'Brak aktywnych użytkowników'),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Zamknij'))],
+        );
+      },
+    ),
+  );
 
   List<Widget> _shareButton(Account? account) {
     final scheme = Theme.of(context).colorScheme;
@@ -460,6 +530,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ],
       ),
       actions: [
+        ..._onlineButton(),
         ..._shareButton(account),
         if (_open.length > 1)
           IconButton(tooltip: 'Wszystkie na cały ekran (F)', onPressed: () => _setFullScreen(!_fullScreen), icon: Icon(_fullScreen ? Icons.fullscreen_exit : Icons.fullscreen)),

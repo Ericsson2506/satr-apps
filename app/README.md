@@ -9,6 +9,7 @@ Natywna aplikacja we Flutterze. Obraz odtwarza przez WebRTC, bez przeglądarki w
 - Windows: kilka streamów obok siebie w jednym oknie albo każdy w osobnym
 - Windows: udostępnianie ekranu lub okna do 60 kl./s, z dźwiękiem
 - Android: udostępnianie ekranu, na Androidzie 10 i nowszym także z dźwiękiem gier i filmów
+- lista osób online i oglądających stream (strona 1.7.0 lub nowsza)
 - pytanie o aktualizację, gdy na stronie jest nowsza wersja
 - Android: skaner kodu QR do logowania telewizora
 

@@ -6,6 +6,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'api.dart';
 import 'device.dart';
+import 'presence.dart';
 import 'stream_view.dart';
 import 'theme.dart';
 
@@ -30,12 +31,20 @@ class StreamWindow extends StatefulWidget {
 
 class _StreamWindowState extends State<StreamWindow> {
   bool _fullScreen = false;
+  late final _presence = Presence(widget.api)..watch([widget.request.id]);
 
   @override
   void initState() {
     super.initState();
     unawaited(setWindowTitle(widget.request.name.isEmpty ? 'SATR' : '${widget.request.name} – SATR'));
     unawaited(WakelockPlus.enable());
+    _presence.start();
+  }
+
+  @override
+  void dispose() {
+    _presence.dispose();
+    super.dispose();
   }
 
   void _setFullScreen(bool on) {

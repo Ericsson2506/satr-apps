@@ -105,6 +105,19 @@ class Account {
   final String color;
 }
 
+/// Someone who has the site or an app open.
+class Person {
+  const Person({required this.id, required this.name, required this.avatar, required this.color});
+
+  factory Person.fromJson(Map<String, dynamic> json) =>
+      Person(id: (json['userId'] as num).toInt(), name: json['displayName']?.toString() ?? '', avatar: json['avatarUrl']?.toString() ?? '', color: json['color']?.toString() ?? '');
+
+  final int id;
+  final String name;
+  final String avatar;
+  final String color;
+}
+
 /// An app the site offers for download.
 class AppFile {
   const AppFile({required this.platform, required this.version, required this.size});
@@ -207,6 +220,17 @@ class Api {
   Future<int> saveStream({int? id, required String name, required String url}) async {
     final json = await _send(id == null ? 'POST' : 'PUT', id == null ? '/api/streams' : '/api/streams/$id', {'name': name, 'stream_url': url}) as Map<String, dynamic>;
     return (json['id'] as num).toInt();
+  }
+
+  /// Says that this app is open and what it plays. Returns everyone who is online.
+  Future<List<Person>> presence({required String clientId, required List<int> watched}) async {
+    final json = await _send('POST', '/api/presence', {'clientId': clientId, 'viewedStreamIds': watched}) as Map<String, dynamic>;
+    return [for (final person in json['users'] as List) Person.fromJson(person as Map<String, dynamic>)];
+  }
+
+  Future<List<Person>> viewers(int streamId) async {
+    final json = await _send('GET', '/api/streams/$streamId/viewers') as Map<String, dynamic>;
+    return [for (final person in json['viewers'] as List) Person.fromJson(person as Map<String, dynamic>)];
   }
 
   /// The app for the [platform], or null when the site has none.

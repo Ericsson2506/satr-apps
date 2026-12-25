@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api.dart';
 import 'theme.dart';
 
 /// Reads "#rrggbb". Returns null for anything else.
@@ -92,6 +93,39 @@ class Avatar extends StatelessWidget {
                   errorBuilder: (_, _, _) => letter,
                 ),
         ),
+      ),
+    );
+  }
+}
+
+/// Names with photos, one under another.
+class PeopleList extends StatelessWidget {
+  const PeopleList({super.key, required this.people, required this.api, required this.empty, this.color, this.size = 32});
+  final List<Person> people;
+  final Api api;
+
+  /// Shown instead of an empty list.
+  final String empty;
+  final Color? color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(color: color);
+    if (people.isEmpty) return Text(empty, style: style);
+    return ListView.separated(
+      shrinkWrap: true,
+      padding: EdgeInsets.zero,
+      itemCount: people.length,
+      separatorBuilder: (_, _) => SizedBox(height: size / 4),
+      itemBuilder: (_, index) => Row(
+        spacing: 10,
+        children: [
+          Avatar(name: people[index].name, photo: api.resolve(people[index].avatar), color: people[index].color, size: size),
+          Expanded(
+            child: Text(people[index].name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+          ),
+        ],
       ),
     );
   }

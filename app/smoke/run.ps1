@@ -171,8 +171,11 @@ Save-Screen 'single' | Out-Null
 $single.Kill()
 
 # The menu of the icon ends the sharing of a hidden window.
-[Native]::SetForegroundWindow($window) | Out-Null
+# Another start puts it over the other windows.
+Start-Process $App -Wait
+Start-Sleep 2
 Open-Share
+Save-Screen 'share-again' | Out-Null
 Invoke-Click 770 634
 Start-Sleep 6
 $process.Refresh()
