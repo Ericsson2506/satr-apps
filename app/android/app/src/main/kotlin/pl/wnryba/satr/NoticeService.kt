@@ -67,6 +67,7 @@ class NoticeService : Service() {
         .setContentIntent(open(null))
         .setOngoing(true)
         .setShowWhen(false)
+        .setGroup(WAITING)
         .build()
 
     private fun open(stream: Int?): PendingIntent {
@@ -87,6 +88,8 @@ class NoticeService : Service() {
             .setContentTitle(if (stream.owner.isEmpty()) "Nowy stream" else "${stream.owner} nadaje na żywo")
             .setContentText(stream.name)
             .setContentIntent(open(stream.id))
+            // Otherwise Android puts it together with the constant one, and a touch opens only the app.
+            .setGroup("$TAG ${stream.id}")
             .setAutoCancel(true)
         manager().notify(TAG, stream.id, notice.build())
     }
@@ -99,6 +102,7 @@ class NoticeService : Service() {
             .setContentTitle("Koniec streamu")
             .setContentText(if (stream.owner.isEmpty()) stream.name else "${stream.owner}: ${stream.name}")
             .setContentIntent(open(null))
+            .setGroup("$TAG ${stream.id}")
             .setAutoCancel(true)
         if (Build.VERSION.SDK_INT >= 26) notice.setTimeoutAfter(ENDED_SHOWN_MS)
         manager().notify(TAG, stream.id, notice.build())
