@@ -31,8 +31,15 @@ jobs:
         timeout-minutes: 6
         run: |
           choco install obs-studio --yes --no-progress | Select-Object -Last 3
-          $module = Get-ChildItem "$env:ProgramFiles\obs-studio\data\obs-plugins\win-dshow" -Filter 'obs-virtualcam-module64.dll'
-          Start-Process regsvr32 "/s `"$($module.FullName)`"" -Wait
+          # The folder differs between the packages of OBS.
+          $module = Get-ChildItem $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData -Recurse -Filter '*virtualcam-module64.dll' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$module) {
+            Get-ChildItem "$env:ProgramFiles\obs*" -Recurse -Directory | ForEach-Object FullName
+            throw 'OBS has no virtual camera'
+          }
+          Write-Host $module.FullName
+          $done = Start-Process regsvr32 "/s `"$($module.FullName)`"" -Wait -PassThru
+          if ($done.ExitCode) { throw "The camera was not registered: $($done.ExitCode)" }
       - name: Watch test streams, share the screen and a camera
         timeout-minutes: 9
         run: |
