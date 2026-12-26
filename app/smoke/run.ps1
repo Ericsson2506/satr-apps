@@ -117,6 +117,13 @@ $window = $process.MainWindowHandle
 Assert-Icon
 [Native]::MoveWindow($window, 0, 0, 1024, 740, $true) | Out-Null
 Start-Sleep 1
+function Wait-Request([string] $Line, [int] $Times, [int] $Seconds) {
+    for ($i = 0; $i -lt $Seconds; $i++) {
+        if (@(Select-String -Path $SiteLog -Pattern "$Line ").Count -ge $Times) { return $true }
+        Start-Sleep 1
+    }
+    return $false
+}
 function Open-Share {
     # The bar comes back at the top edge.
     [Native]::SetCursorPos(500, 45) | Out-Null
@@ -130,7 +137,11 @@ function Open-Share {
 }
 Open-Share
 Save-Screen 'share' | Out-Null
-Invoke-Click 770 634
+foreach ($try in 1..5) {
+    # A slow machine needs longer to list the screens.
+    Invoke-Click 770 634
+    if (Wait-Request 'POST /api/streams' 1 8) { break }
+}
 Start-Sleep 5
 $before = $process.TotalProcessorTime
 Start-Sleep 10
@@ -195,13 +206,6 @@ Save-Screen 'single' | Out-Null
 $single.Kill()
 
 # Waits until the site was asked for something this many times. The machine can be very slow.
-function Wait-Request([string] $Line, [int] $Times, [int] $Seconds) {
-    for ($i = 0; $i -lt $Seconds; $i++) {
-        if (@(Select-String -Path $SiteLog -Pattern "$Line ").Count -ge $Times) { return $true }
-        Start-Sleep 1
-    }
-    return $false
-}
 
 # The menu of the icon ends the sharing of a hidden window.
 # Another start puts it over the other windows.
