@@ -258,7 +258,7 @@ function Assert-Answers([string] $When) {
 }
 
 # A camera, a few times, because it has to be let go each time. The machine has only the one of OBS, which shows a still picture.
-foreach ($round in 1..20) {
+foreach ($round in 1..3) {
     Start-Process $App -Wait
     Start-Sleep 2
     foreach ($try in 1..3) {

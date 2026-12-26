@@ -54,6 +54,8 @@ adb shell wm density 240
 for permission in RECORD_AUDIO POST_NOTIFICATIONS; do adb shell pm grant "$app" "android.permission.$permission" 2> /dev/null; done
 # As if the person agreed that the app may work in the background.
 adb shell dumpsys deviceidle whitelist "+$app"
+# On a slow emulator its own programs stop answering, and the messages about it would cover the app.
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell am start -W -n "$app/.MainActivity"
 tap 'Otwórz stronę logowania' || fail 'no login page'
@@ -105,6 +107,8 @@ sleep 10
 [ "$(running)" = "$process" ] || fail 'the app closed after sharing the screen'
 [ "$(requests 'POST /api/streams ')" = 1 ] || fail 'the shared screen is not on the list'
 adb logcat -d | grep 'Sharing the screen: 528x1184 of 540x1194' || fail 'the picture was not fitted to the encoder'
+# A slow emulator can take long to open the sound.
+for _ in $(seq 15); do adb logcat -d | grep -q 'Sharing the sound' && break; sleep 2; done
 adb logcat -d | grep -m1 'Sharing the sound' || fail 'the sound of other apps is not read'
 tap 'Udostępniasz ekran' || fail 'the app does not show that it shares'
 sleep 3
