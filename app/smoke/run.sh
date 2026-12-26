@@ -60,7 +60,16 @@ tap 'Otwórz stronę logowania' || fail 'no login page'
 sleep 5
 adb shell am start -n "$app/.MainActivity"
 # On a slow machine the browser can open after that and cover the app.
-tap 'Włącz powiadomienia' || { adb shell am start -n "$app/.MainActivity"; tap 'Włącz powiadomienia'; } || fail 'the app does not ask about notices'
+# It may also have had no network yet, and then the login starts again.
+again() {
+    adb shell am start -n "$app/.MainActivity"
+    tap 'Włącz powiadomienia' && return
+    tap 'Otwórz stronę logowania' || return 1
+    sleep 5
+    adb shell am start -n "$app/.MainActivity"
+    tap 'Włącz powiadomienia'
+}
+tap 'Włącz powiadomienia' || again || fail 'the app does not ask about notices'
 tap 'Ola' || fail 'no list of streams'
 process=$(running)
 sleep 12
