@@ -16,6 +16,7 @@ public static class Native {
     [DllImport("shell32.dll")] public static extern int Shell_NotifyIconGetRect(ref IconId id, out Rect rect);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
+    [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wparam, IntPtr lparam, uint flags, uint milliseconds, out IntPtr result);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, IntPtr extra);
 }
@@ -231,50 +232,68 @@ if (!(Wait-Request 'DELETE /api/streams/3' 2 20)) { throw 'FAILED: the icon did 
 Assert-Running 'after the sharing ended'
 Assert-Icon
 
-# A camera. The machine has only the one of OBS, which shows a still picture.
-Start-Process $App -Wait
-Start-Sleep 2
-foreach ($try in 1..3) {
-    Open-Share
-    Invoke-Click 412 180
-    Start-Sleep 7
-    Save-Screen "camera-$try" | Out-Null
-    # The button is lower when the machine has no microphone.
-    Invoke-Click 757 646
-    if (Wait-Request 'POST /api/streams' 3 15) { break }
-    if ($try -eq 3) { throw 'FAILED: the camera did not start' }
-    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
-    Start-Sleep 2
-}
-if (!(Select-String -Path $SiteLog -Pattern 'SAVED {"name":"Kamera: Ola","stream_url":"[^"]*/app/camera-' -Quiet)) { throw 'FAILED: the camera is not on the list' }
 # How many pictures arrive in the last seconds, in the middle of all of them.
-function Measure-Camera([string] $When) {
+function Measure-Camera([string] $When, [int] $Seconds) {
     $lines = @(Get-Content $StreamLog).Count
     $process.Refresh()
     $before = $process.TotalProcessorTime
-    Start-Sleep 10
+    Start-Sleep $Seconds
     $process.Refresh()
-    $busy = [Math]::Round(($process.TotalProcessorTime - $before).TotalSeconds * 10)
+    $busy = [Math]::Round(($process.TotalProcessorTime - $before).TotalSeconds * 100 / $Seconds)
     $rates = @(Get-Content $StreamLog | Select-Object -Skip $lines | Select-String 'RECEIVED \d+x\d+ (\d+) fps' | ForEach-Object { [int] $_.Matches[0].Groups[1].Value } | Sort-Object)
     if (!$rates) { throw "FAILED: the picture of the camera does not arrive $When" }
     $rate = $rates[[Math]::Floor($rates.Count / 2)]
     Write-Host "RECEIVED from the camera ${When}: $rate fps, CPU: $busy % of one core"
     $rate
 }
-Start-Sleep 4
-Save-Screen 'camera-live' | Out-Null
-Measure-Camera 'with the preview' | Out-Null
-Assert-Running 'with the camera on'
-# Nothing is drawn in a hidden window, so this is what the sending itself can do on a machine without a graphics card.
-Invoke-Click 470 583
-Start-Sleep 1
-$process.Refresh()
-$process.CloseMainWindow() | Out-Null
-Start-Sleep 4
-$rate = Measure-Camera 'with the window hidden'
-Invoke-TrayMenu 2 3 'menu-camera'
-if (!(Wait-Request 'DELETE /api/streams/3' 3 20)) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the camera did not end' }
-if ($rate -lt 20) { throw "FAILED: only $rate pictures per second from the camera" }
+
+# A window that hangs does not answer. Writes down what each thread is doing.
+function Assert-Answers([string] $When) {
+    $answer = [IntPtr]::Zero
+    if ([Native]::SendMessageTimeout($window, 0, [IntPtr]::Zero, [IntPtr]::Zero, 2, 5000, [ref] $answer) -ne [IntPtr]::Zero) { return }
+    $debugger = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
+    if (Test-Path $debugger) { & $debugger -pv -p $process.Id -y "srv*$env:TEMP\symbols*https://msdl.microsoft.com/download/symbols" -c '~*k 40;q' | ForEach-Object { Write-Host "STACK $_" } }
+    throw "FAILED: the app hangs $When"
+}
+
+# A camera, a few times, because it has to be let go each time. The machine has only the one of OBS, which shows a still picture.
+foreach ($round in 1..4) {
+    Start-Process $App -Wait
+    Start-Sleep 2
+    foreach ($try in 1..3) {
+        Open-Share
+        if ($round -eq 1 -or $try -gt 1) { Invoke-Click 412 180 }
+        else { Invoke-Click 412 168 }
+        Start-Sleep 7
+        Save-Screen "camera-$round-$try" | Out-Null
+        # The button is lower when the machine has no microphone.
+        Invoke-Click 757 646
+        if (Wait-Request 'POST /api/streams' (2 + $round) 15) { break }
+        if ($try -eq 3) { throw 'FAILED: the camera did not start' }
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+        Start-Sleep 2
+    }
+    if (!(Select-String -Path $SiteLog -Pattern 'SAVED {"name":"Kamera: Ola","stream_url":"[^"]*/app/camera-' -Quiet)) { throw 'FAILED: the camera is not on the list' }
+    Start-Sleep 4
+    if ($round -eq 1) {
+        Save-Screen 'camera-live' | Out-Null
+        Measure-Camera 'with the preview' 8 | Out-Null
+    }
+    Assert-Running 'with the camera on'
+    # Nothing is drawn in a hidden window, so this is what the sending itself can do on a machine without a graphics card.
+    Invoke-Click 470 583
+    Start-Sleep 1
+    $process.Refresh()
+    $process.CloseMainWindow() | Out-Null
+    Start-Sleep 3
+    $rate = Measure-Camera 'with the window hidden' 8
+    Invoke-TrayMenu 2 3 'menu-camera'
+    $ended = Wait-Request 'DELETE /api/streams/3' (2 + $round) 15
+    Start-Sleep 2
+    Assert-Answers "after the camera ended ($round)"
+    if (!$ended) { throw 'FAILED: the camera did not end' }
+    if ($rate -lt 20) { throw "FAILED: only $rate pictures per second from the camera" }
+}
 Start-Sleep 2
 Invoke-TrayMenu 2 2 'menu-idle'
 if (!$process.WaitForExit(20000)) { throw 'FAILED: the app did not close' }

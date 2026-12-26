@@ -304,6 +304,8 @@ class LiveShare extends ChangeNotifier {
     _media = null;
     _sound = null;
     await _disconnect();
+    // Before the devices: some take long to let go, and nobody should wait for a stream that has ended.
+    if (id != null) await _api.removeStream(id).catchError((_) {});
     if (sound != null) await releaseMedia(sound);
     if (!isComputer && !wasCamera) await detachFromCapture();
     if (media != null) await releaseMedia(media);
@@ -311,7 +313,6 @@ class LiveShare extends ChangeNotifier {
       await stopShareService();
       await Helper.setAndroidAudioConfiguration(AndroidAudioConfiguration.media);
     }
-    if (id != null) await _api.removeStream(id).catchError((_) {});
     stats = null;
     _set(ShareState.idle);
   }
