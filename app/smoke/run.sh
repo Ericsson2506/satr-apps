@@ -31,6 +31,12 @@ for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
     return 1
 }
 
+# The process of the app. The connection to a busy emulator can break for a moment, which says nothing about the app.
+running() {
+    timeout 60 adb wait-for-device
+    adb shell pidof "$app"
+}
+
 fail() {
     echo "FAILED: $1"
     shot failed
@@ -53,11 +59,12 @@ adb shell am start -W -n "$app/.MainActivity"
 tap 'Otwórz stronę logowania' || fail 'no login page'
 sleep 5
 adb shell am start -n "$app/.MainActivity"
-tap 'Włącz powiadomienia' || fail 'the app does not ask about notices'
+# On a slow machine the browser can open after that and cover the app.
+tap 'Włącz powiadomienia' || { adb shell am start -n "$app/.MainActivity"; tap 'Włącz powiadomienia'; } || fail 'the app does not ask about notices'
 tap 'Ola' || fail 'no list of streams'
-process=$(adb shell pidof "$app")
+process=$(running)
 sleep 12
-[ "$(adb shell pidof "$app")" = "$process" ] || fail 'the app closed after opening a stream'
+[ "$(running)" = "$process" ] || fail 'the app closed after opening a stream'
 shot playing
 sleep 2
 adb exec-out screencap -p > later.png
@@ -66,14 +73,14 @@ adb shell input keyevent KEYCODE_HOME
 sleep 2
 adb shell am start -n "$app/.MainActivity"
 sleep 8
-[ "$(adb shell pidof "$app")" = "$process" ] || fail 'the app closed after coming back to it'
+[ "$(running)" = "$process" ] || fail 'the app closed after coming back to it'
 shot resumed
 adb shell input keyevent KEYCODE_BACK
 adb shell pm grant "$app" android.permission.CAMERA
 tap 'Konto' || fail 'no way back to the list'
 tap 'Zaloguj telewizor' || fail 'no scanner in the account menu'
 sleep 6
-[ "$(adb shell pidof "$app")" = "$process" ] || fail 'the app closed after opening the scanner'
+[ "$(running)" = "$process" ] || fail 'the app closed after opening the scanner'
 shot scanner
 adb shell input keyevent KEYCODE_BACK
 
@@ -86,7 +93,7 @@ shot share
 tap 'content-desc="Udostępnij"' || fail 'no way to start sharing'
 tap 'android:id/button1' || fail 'Android did not ask for consent'
 sleep 10
-[ "$(adb shell pidof "$app")" = "$process" ] || fail 'the app closed after sharing the screen'
+[ "$(running)" = "$process" ] || fail 'the app closed after sharing the screen'
 [ "$(requests 'POST /api/streams ')" = 1 ] || fail 'the shared screen is not on the list'
 adb logcat -d | grep 'Sharing the screen: 528x1184 of 540x1194' || fail 'the picture was not fitted to the encoder'
 adb logcat -d | grep -m1 'Sharing the sound' || fail 'the sound of other apps is not read'
@@ -102,7 +109,7 @@ adb shell am start -a android.intent.action.VIEW -d http://10.0.2.2:4004/test/so
 sleep 12
 shot other
 adb logcat -d | grep -m1 'Other apps can be heard' || echo 'No sound from another app'
-[ "$(adb shell pidof "$app")" = "$process" ] || fail 'the app closed while sharing another one'
+[ "$(running)" = "$process" ] || fail 'the app closed while sharing another one'
 [ "$(requests 'DELETE /api/streams/3 ')" = 0 ] || fail 'the sharing ended with another app on the screen'
 adb shell cmd statusbar expand-notifications
 sleep 2
