@@ -1,5 +1,13 @@
 # Aplikacje SATR
 
+[![Testy na Androidzie](https://github.com/Ericsson2506/satr-apps/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/Ericsson2506/satr-apps/actions/workflows/android.yml)
+[![Testy na Windowsie](https://github.com/Ericsson2506/satr-apps/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Ericsson2506/satr-apps/actions/workflows/windows.yml)
+[![Flutter 3.50](https://img.shields.io/badge/Flutter-3.50-02569B?style=flat&logo=flutter&logoColor=white)](https://flutter.dev)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Android-7F52FF?style=flat&logo=kotlin&logoColor=white)](app/android)
+[![C++](https://img.shields.io/badge/C%2B%2B-Windows-00599C?style=flat&logo=cplusplus&logoColor=white)](app/windows)
+[![Pobierz z Releases](https://img.shields.io/badge/Pobierz-APK_%7C_EXE-6741D9?style=flat&logo=github&logoColor=white)](https://github.com/Ericsson2506/satr-apps/releases)
+[![Strona SATR](https://img.shields.io/badge/Strona-SATR-1098AD?style=flat)](https://github.com/Ericsson2506/satr-new-generation)
+
 Aplikacje do oglądania streamów z [SATR](https://github.com/Ericsson2506/satr-new-generation), bez dołączonej przeglądarki.
 
 | Platforma | Plik w [Releases](https://github.com/Ericsson2506/satr-apps/releases) | Stan |
