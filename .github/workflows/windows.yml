@@ -43,7 +43,7 @@ jobs:
           # OBS writes its size here when it runs. Without it the camera offers no pictures at all.
           Set-Content "$env:APPDATA\obs-virtualcam.txt" '1280x720x333333' -Encoding ascii -NoNewline
       - name: Watch test streams, share the screen and a camera
-        timeout-minutes: 12
+        timeout-minutes: 22
         run: |
           New-Item -ItemType Directory "$env:RUNNER_TEMP\stream" | Out-Null
           Copy-Item smoke\browser-stream.js "$env:RUNNER_TEMP\stream"

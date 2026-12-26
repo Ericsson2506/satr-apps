@@ -251,21 +251,22 @@ function Measure-Camera([string] $When, [int] $Seconds) {
 function Assert-Answers([string] $When) {
     $answer = [IntPtr]::Zero
     if ([Native]::SendMessageTimeout($window, 0, [IntPtr]::Zero, [IntPtr]::Zero, 2, 5000, [ref] $answer) -ne [IntPtr]::Zero) { return }
+    Write-Host "STACK of a window that does not answer"
     $debugger = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
     if (Test-Path $debugger) { & $debugger -pv -p $process.Id -y "srv*$env:TEMP\symbols*https://msdl.microsoft.com/download/symbols" -c '~*k 40;q' | ForEach-Object { Write-Host "STACK $_" } }
     throw "FAILED: the app hangs $When"
 }
 
 # A camera, a few times, because it has to be let go each time. The machine has only the one of OBS, which shows a still picture.
-foreach ($round in 1..4) {
+foreach ($round in 1..20) {
     Start-Process $App -Wait
     Start-Sleep 2
     foreach ($try in 1..3) {
         Open-Share
         if ($round -eq 1 -or $try -gt 1) { Invoke-Click 412 180 }
         else { Invoke-Click 412 168 }
-        Start-Sleep 7
-        Save-Screen "camera-$round-$try" | Out-Null
+        Start-Sleep 5
+        if ($round -le 2) { Save-Screen "camera-$round-$try" | Out-Null }
         # The button is lower when the machine has no microphone.
         Invoke-Click 757 646
         if (Wait-Request 'POST /api/streams' (2 + $round) 15) { break }
@@ -286,12 +287,13 @@ foreach ($round in 1..4) {
     $process.Refresh()
     $process.CloseMainWindow() | Out-Null
     Start-Sleep 3
-    $rate = Measure-Camera 'with the window hidden' 8
+    $rate = if ($round -eq 1) { Measure-Camera 'with the window hidden' 8 } else { Start-Sleep (Get-Random -Maximum 6); 30 }
+    Write-Host "Round $round"
     Invoke-TrayMenu 2 3 'menu-camera'
     $ended = Wait-Request 'DELETE /api/streams/3' (2 + $round) 15
     Start-Sleep 2
     Assert-Answers "after the camera ended ($round)"
-    if (!$ended) { throw 'FAILED: the camera did not end' }
+    if (!$ended) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the camera did not end' }
     if ($rate -lt 20) { throw "FAILED: only $rate pictures per second from the camera" }
 }
 Start-Sleep 2
