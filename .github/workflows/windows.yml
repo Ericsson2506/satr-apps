@@ -40,6 +40,8 @@ jobs:
           Write-Host $module.FullName
           $done = Start-Process regsvr32 "/s `"$($module.FullName)`"" -Wait -PassThru
           if ($done.ExitCode) { throw "The camera was not registered: $($done.ExitCode)" }
+          # OBS writes its size here when it runs. Without it the camera offers no pictures at all.
+          Set-Content "$env:APPDATA\obs-virtualcam.txt" '1280x720x333333' -Encoding ascii -NoNewline
       - name: Watch test streams, share the screen and a camera
         timeout-minutes: 9
         run: |
