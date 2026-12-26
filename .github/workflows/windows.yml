@@ -27,8 +27,14 @@ jobs:
 
       - name: Build the app for the test
         run: flutter build windows --release --dart-define=SERVER=http://127.0.0.1:4004
-      - name: Watch test streams and share the screen
-        timeout-minutes: 7
+      - name: Install a camera for the test
+        timeout-minutes: 6
+        run: |
+          choco install obs-studio --yes --no-progress | Select-Object -Last 3
+          $module = Get-ChildItem "$env:ProgramFiles\obs-studio\data\obs-plugins\win-dshow" -Filter 'obs-virtualcam-module64.dll'
+          Start-Process regsvr32 "/s `"$($module.FullName)`"" -Wait
+      - name: Watch test streams, share the screen and a camera
+        timeout-minutes: 9
         run: |
           New-Item -ItemType Directory "$env:RUNNER_TEMP\stream" | Out-Null
           Copy-Item smoke\browser-stream.js "$env:RUNNER_TEMP\stream"

@@ -23,6 +23,11 @@ class SignedOutException extends ApiException {
 }
 
 /// Also what sites say to questions from apps newer than they are.
+/// The site does not let this account or this app do it.
+class ForbiddenException extends ApiException {
+  const ForbiddenException() : super('Nie masz do tego dostępu.');
+}
+
 class NotFoundException extends ApiException {
   const NotFoundException() : super('Strona nie ma tego, czego szuka aplikacja. Może być starsza od niej.');
 }
@@ -196,7 +201,7 @@ class Api {
     }
     if (response.statusCode == 401) throw const SignedOutException();
     if (response.statusCode == 404) throw const NotFoundException();
-    if (response.statusCode == 403) throw const ApiException('Nie masz do tego dostępu.');
+    if (response.statusCode == 403) throw const ForbiddenException();
     if (response.statusCode == 429) throw const ApiException('Za dużo prób logowania naraz. Spróbuj za kilka minut.');
     if (response.statusCode != 200) throw ApiException('Strona odpowiedziała błędem ${response.statusCode}. Spróbuj ponownie za chwilę.');
     try {

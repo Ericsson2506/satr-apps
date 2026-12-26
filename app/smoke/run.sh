@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opens a stream and the TV scanner on an Android emulator, shares the screen and updates the app.
+# Opens a stream and the TV scanner on an Android emulator, shares the screen and the camera, and updates the app.
 set -u
 app=pl.wnryba.satr
 
@@ -124,6 +124,42 @@ sleep 5
 adb shell cmd statusbar collapse
 [ "$(requests 'DELETE /api/streams/3 ')" = 1 ] || fail 'the shared screen stayed on the list'
 adb shell dumpsys activity services "$app" | grep -q ShareService && fail 'the notification stayed'
+
+# The camera, also after switching it and behind other apps. Without new pictures the app ends the stream by itself after 8 seconds.
+adb shell cmd statusbar collapse
+adb shell am start -n "$app/.MainActivity"
+tap 'Udostępnij ekran' || fail 'no button for sharing after the first time'
+tap 'Kamera' || fail 'the camera cannot be chosen'
+for _ in $(seq 6); do
+    sleep 3
+    tap 'Zacznij stream' || fail 'the camera does not open'
+    sleep 6
+    [ "$(requests 'POST /api/streams ')" = 2 ] && break
+done
+shot camera
+grep -q 'SAVED {"name":"Kamera: Ola","stream_url":"[^"]*/app/camera-' site.log || fail 'the camera is not on the list'
+sends() {
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb shell cat /sdcard/ui.xml | grep -oE '[1-9][0-9]*×[0-9]+, [1-9][0-9]* kl[^&"]*'
+}
+sends || fail 'the camera sends no picture'
+adb logcat -d | grep -m1 'The microphone is in use' || fail 'the microphone was not given back'
+adb shell dumpsys audio | grep -iE "rec (start|update).*$app" | tail -2
+tap 'Przełącz kamerę' || fail 'the camera cannot be switched'
+sleep 5
+shot flipped
+sends || fail 'no picture after switching the camera'
+adb shell input keyevent KEYCODE_HOME
+sleep 16
+[ "$(running)" = "$process" ] || fail 'the app closed with the camera on'
+[ "$(requests 'DELETE /api/streams/3 ')" = 1 ] || fail 'the camera stopped behind another app'
+adb shell am start -n "$app/.MainActivity"
+sleep 2
+sends || fail 'the camera sends nothing after coming back'
+tap 'Zakończ udostępnianie' || fail 'no way to end the camera'
+sleep 4
+[ "$(requests 'DELETE /api/streams/3 ')" = 2 ] || fail 'the camera stayed on the list'
+adb shell dumpsys activity services "$app" | grep -q ShareService && fail 'the notification of the camera stayed'
 
 # Notices about streams, with the app swiped away and the phone asleep.
 notices() { adb shell dumpsys notification --noredact | grep -c "android.title=String ($1)"; }

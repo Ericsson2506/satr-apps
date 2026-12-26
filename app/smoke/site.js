@@ -80,6 +80,7 @@ http.createServer((request, response) => {
     const apps = Object.entries(updates).filter(([, path]) => offered && path).map(([platform, path]) => ({ platform, version: '99.0.0', size: fs.statSync(path).size }));
     const answer = request.url === '/api/apps' ? apps : `${request.method} ${request.url}` === 'GET /api/streams' ? listed() : answers[`${request.method} ${request.url}`];
     console.log(request.method, request.url, answer ? 200 : 404);
+    if (request.url === '/api/streams' && request.method === 'POST') request.setEncoding('utf8').on('data', (body) => console.log('SAVED', body));
     response.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify(answer ?? {}));
 }).listen(4004);

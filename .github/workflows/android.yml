@@ -97,6 +97,8 @@ jobs:
           arch: x86_64
           target: google_apis
           working-directory: app
+          # The usual options, and cameras that show a moving picture.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
           script: bash smoke/run.sh
       - if: always()
         run: cat site.log ffmpeg.log || true; docker logs ome 2>&1 | tail -80

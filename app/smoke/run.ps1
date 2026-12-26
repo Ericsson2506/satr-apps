@@ -1,5 +1,5 @@
 # Opens two streams next to each other in the Windows app and checks that both pictures move.
-# Then shares the screen, uses the icon next to the clock and starts an update. UpdateMark is the file the pretended installer leaves.
+# Then shares the screen and a camera, uses the icon next to the clock and starts an update. UpdateMark is the file the pretended installer leaves.
 param([Parameter(Mandatory)] [string] $App, [Parameter(Mandatory)] [string] $SiteLog, [Parameter(Mandatory)] [string] $StreamLog, [Parameter(Mandatory)] [string] $UpdateMark)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -226,6 +226,33 @@ if (!(Wait-Request 'DELETE /api/streams/3' 2 20)) { throw 'FAILED: the icon did 
 # Not sharing, the app stays next to the clock too, until it is closed there.
 Assert-Running 'after the sharing ended'
 Assert-Icon
+
+# A camera. The machine has only the one of OBS, which shows a still picture.
+Start-Process $App -Wait
+Start-Sleep 2
+foreach ($try in 1..3) {
+    Open-Share
+    Invoke-Click 412 180
+    Start-Sleep 7
+    Save-Screen "camera-$try" | Out-Null
+    # The button is lower when the machine has no microphone.
+    Invoke-Click 757 646
+    if (Wait-Request 'POST /api/streams' 3 15) { break }
+    if ($try -eq 3) { throw 'FAILED: the camera did not start' }
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Start-Sleep 2
+}
+if (!(Select-String -Path $SiteLog -Pattern 'SAVED {"name":"Kamera: Ola","stream_url":"[^"]*/app/camera-' -Quiet)) { throw 'FAILED: the camera is not on the list' }
+$lines = @(Get-Content $StreamLog).Count
+Start-Sleep 12
+Save-Screen 'camera-live' | Out-Null
+Assert-Running 'with the camera on'
+$received = @(Get-Content $StreamLog | Select-Object -Skip $lines | Select-String 'RECEIVED (\d+)x(\d+) ([1-9]\d*) fps' | Select-Object -Last 5)
+$received | ForEach-Object { Write-Host $_.Line }
+if (!$received) { throw 'FAILED: the picture of the camera does not arrive' }
+Invoke-Click 614 581
+if (!(Wait-Request 'DELETE /api/streams/3' 3 20)) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the camera did not end' }
+Start-Sleep 2
 Invoke-TrayMenu 2 2 'menu-idle'
 if (!$process.WaitForExit(20000)) { throw 'FAILED: the app did not close' }
 

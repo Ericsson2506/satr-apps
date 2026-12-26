@@ -230,6 +230,33 @@ void main() {
     expect(find.byIcon(Icons.dns_outlined), findsOneWidget);
   });
 
+  test('a key and a name say what is shared, in the way the site accepts', () {
+    // The same rule as isShareKey on the site.
+    final accepted = RegExp(r'^(screen|camera)-[a-z0-9]{6,32}$');
+    for (final kind in ShareKind.values) {
+      expect('${kind.keyPrefix}abc1234567', matches(accepted));
+    }
+    expect(ShareKind.camera.keyPrefix, isNot(ShareKind.screen.keyPrefix));
+    expect(ShareKind.camera.title, 'Kamera');
+    expect(ShareKind.window.title, 'Ekran');
+  });
+
+  testWidgets('a photo without a background gets the color of its owner', (tester) async {
+    Future<Color?> background(String color) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Avatar(name: 'Ola', photo: 'http://localhost/photo.png', color: color),
+        ),
+      );
+      final circle = tester.widget<Container>(find.descendant(of: find.byType(Avatar), matching: find.byType(Container)).first);
+      return (circle.decoration! as BoxDecoration).color;
+    }
+
+    expect(await background('#ff0000'), const Color(0xffff0000));
+    // Without a color of their own it still must not be see-through.
+    expect((await background(''))?.a, 1);
+  });
+
   testWidgets('a phone asks once about notices', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final calls = mockPhone(tester);

@@ -9,6 +9,7 @@ Natywna aplikacja we Flutterze. Obraz odtwarza przez WebRTC, bez przeglądarki w
 - Windows: kilka streamów obok siebie w jednym oknie albo każdy w osobnym
 - Windows: udostępnianie ekranu lub okna do 60 kl./s, z dźwiękiem
 - Android: udostępnianie ekranu, na Androidzie 10 i nowszym także z dźwiękiem gier i filmów
+- stream z kamery i mikrofonu, na telefonie z przedniej lub tylnej kamery (strona 1.10.0 lub nowsza)
 - lista osób online i oglądających stream (strona 1.7.0 lub nowsza)
 - pytanie o aktualizację, gdy na stronie jest nowsza wersja
 - Android: skaner kodu QR do logowania telewizora
@@ -41,6 +42,12 @@ Ikona SATR jest zawsze przy zegarze. Windows chowa nowe ikony pod strzałką `^`
 ## Android: udostępnianie ekranu
 
 Dotknij ikony ekranu na górze listy. Android zapyta o zgodę przy każdym udostępnianiu. Mikrofon jest wyłączony, choć zgoda na dźwięk nazywa się nagrywaniem. Niektóre aplikacje nie pozwalają przechwytywać swojego dźwięku lub obrazu, wtedy jest cisza albo czarny ekran. Udostępnianie zakończysz w aplikacji albo w powiadomieniu.
+
+## Kamera
+
+Kliknij ikonę ekranu i wybierz **Kamera**. Najpierw widać podgląd, a stream rusza dopiero po kliknięciu **Zacznij stream**. Na Windowsie wybierzesz kamerę i mikrofon z listy, na telefonie kamerę przełączysz także w trakcie streamu.
+
+Na telefonie stream trwa dalej po przejściu do innej aplikacji. Naraz można nadawać ekran albo kamerę, oba jednocześnie działają tylko na stronie.
 
 ## Aktualizacje
 

@@ -79,8 +79,22 @@ Future<bool> canShareSound() async => isComputer || (await _phone.invokeMethod<b
 /// Asks for what Android wants before the screen is shared. Returns whether the sound can be sent.
 Future<bool> askToShare({required bool sound}) async => await _phone.invokeMethod<bool>('askToShare', sound) ?? false;
 
-/// Android shares the screen only while a notification says so.
-Future<void> startShareService() => _phone.invokeMethod('startShareService');
+/// What a phone lets the app use for a stream from the camera. It asks when it does not know yet.
+Future<({bool camera, bool sound})> askForCamera({required bool sound}) async {
+  final answer = await _phone.invokeMapMethod<String, bool>('askForCamera', sound) ?? const {};
+  return (camera: answer['camera'] ?? false, sound: answer['sound'] ?? false);
+}
+
+/// Gives the microphone back after the sound of other apps was sent in its place.
+Future<void> useMicrophone() => _phone.invokeMethod('useMicrophone');
+
+/// While the camera is on, the phone can be held in any way, also when its screen normally stays upright, and the screen does not turn off.
+Future<void> setFilming(bool on) async {
+  if (!isComputer) await _phone.invokeMethod<void>('setFilming', on);
+}
+
+/// Android shares the screen, or lets the camera work behind other apps, only while a notification says so.
+Future<void> startShareService({bool camera = false, bool sound = false}) => _phone.invokeMethod('startShareService', {'camera': camera, 'sound': sound});
 
 /// Fits the picture to the [height] and to what the phone can send, watches for the end of the capture, and replaces the microphone with the sound of other apps.
 /// Returns false when the sound is not available, and then nothing may be recorded.

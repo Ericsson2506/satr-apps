@@ -55,7 +55,7 @@ class _LogoPainter extends CustomPainter {
   bool shouldRepaint(_LogoPainter old) => old.color != color;
 }
 
-/// A photo framed in the color of the person, or their letter on it.
+/// A photo framed in the color of the person, which also fills its transparent parts, or their letter on it.
 class Avatar extends StatelessWidget {
   const Avatar({super.key, required this.name, required this.photo, required this.color, this.size = 44});
   final String name;
@@ -81,7 +81,7 @@ class Avatar extends StatelessWidget {
         width: size,
         height: size,
         padding: EdgeInsets.all(photo.isNotEmpty && own != null ? 2 : 0),
-        decoration: BoxDecoration(shape: BoxShape.circle, color: own),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: background),
         child: ClipOval(
           child: photo.isEmpty
               ? letter

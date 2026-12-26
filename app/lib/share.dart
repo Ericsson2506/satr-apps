@@ -22,20 +22,31 @@ enum ShareQuality {
   final double factor;
 }
 
+/// The start of a key says what is shared. An app may use only these.
+enum ShareKind {
+  screen('Ekran', 'screen-'),
+  window('Ekran', 'screen-'),
+  camera('Kamera', 'camera-');
+
+  const ShareKind(this.title, this.keyPrefix);
+  final String title;
+  final String keyPrefix;
+}
+
 class ShareSettings {
   const ShareSettings({
+    required this.kind,
     required this.sourceId,
     required this.sourceName,
-    required this.isWindow,
     this.height = 1080,
     this.fps = 60,
     this.quality = ShareQuality.normal,
     this.sound = true,
   });
 
+  final ShareKind kind;
   final String sourceId;
   final String sourceName;
-  final bool isWindow;
 
   /// The largest height of the picture, or width when it is taller than wide. 0 keeps the size of the screen.
   final int height;
@@ -129,6 +140,9 @@ const _lostAfter = Duration(seconds: 8);
 
 /// Seconds without a single picture sent, after which something else is tried.
 const _noPictureLimit = 5;
+
+/// Seconds without a new picture from a camera, after which it is taken for lost. A screen may not change for hours.
+const _stillLimit = 8;
 const _reconnectFor = Duration(minutes: 2);
 const _reconnectEvery = Duration(seconds: 2);
 
@@ -139,9 +153,16 @@ class _ConnectError implements Exception {
   final bool tryNextTransport;
 }
 
-/// Sends the screen or a window to the server and keeps it on the list of streams, until it is stopped.
-class ScreenShare extends ChangeNotifier {
-  ScreenShare(this._api);
+Future<void> releaseMedia(MediaStream media) async {
+  for (final track in media.getTracks()) {
+    await track.stop();
+  }
+  await media.dispose();
+}
+
+/// Sends the screen, a window or a camera to the server and keeps it on the list of streams, until it is stopped.
+class LiveShare extends ChangeNotifier {
+  LiveShare(this._api);
   final Api _api;
 
   ShareState state = ShareState.idle;
@@ -172,16 +193,23 @@ class ScreenShare extends ChangeNotifier {
   /// Null until the first connection.
   String? _codec;
   int _noPicture = 0;
+  int _frames = 0;
+  int _still = 0;
   bool _disposed = false;
 
   bool get isActive => state != ShareState.idle;
+  bool get isCamera => settings?.kind == ShareKind.camera;
+
+  /// What is being sent, for the preview of a camera.
+  MediaStream? get media => _media;
 
   void _set(ShareState next) {
     state = next;
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> start(ShareSettings next, Account account) async {
+  /// The [camera] is already open, because its picture was shown before. From now on it belongs to the sharing.
+  Future<void> start(ShareSettings next, Account account, {MediaStream? camera}) async {
     if (isActive) return;
     final run = ++_run;
     settings = next;
@@ -189,12 +217,19 @@ class ScreenShare extends ChangeNotifier {
     error = '';
     stats = null;
     _codec = null;
+    _media = camera;
     _set(ShareState.starting);
     try {
-      final media = isComputer ? await _captureComputer(next) : await _capturePhone(next, run);
-      if (media == null) return;
-      if (run != _run) return await _release(media);
-      _media = media;
+      if (camera == null) {
+        final media = isComputer ? await _captureComputer(next) : await _capturePhone(next, run);
+        if (media == null) return;
+        if (run != _run) return await releaseMedia(media);
+        _media = media;
+      } else if (!isComputer) {
+        await startShareService(camera: true, sound: next.sound);
+        await Helper.setAndroidAudioConfiguration(_quietAudio);
+        if (run != _run) return await stopShareService();
+      }
       await _removeOldShares();
       if (run == _run) await _publishAndSave(run);
     } on _ConnectError {
@@ -203,7 +238,14 @@ class ScreenShare extends ChangeNotifier {
       if (run == _run) await _fail(failure.message);
     } catch (failure) {
       debugPrint('Sharing failed: $failure');
-      if (run == _run) await _fail(isComputer ? 'Nie udało się udostępnić ekranu. Spróbuj wybrać inne okno.' : 'Nie udało się udostępnić ekranu.');
+      if (run != _run) return;
+      await _fail(
+        next.kind == ShareKind.camera
+            ? 'Nie udało się nadawać z kamery.'
+            : isComputer
+            ? 'Nie udało się udostępnić ekranu. Spróbuj wybrać inne okno.'
+            : 'Nie udało się udostępnić ekranu.',
+      );
     }
   }
 
@@ -231,7 +273,7 @@ class ScreenShare extends ChangeNotifier {
     await Helper.setAndroidAudioConfiguration(_quietAudio);
     final media = await navigator.mediaDevices.getDisplayMedia({'video': true, 'audio': false});
     if (run != _run) {
-      await _release(media);
+      await releaseMedia(media);
       return null;
     }
     _media = media;
@@ -242,7 +284,7 @@ class ScreenShare extends ChangeNotifier {
         'video': false,
       });
       if (run != _run) {
-        await _release(recording);
+        await releaseMedia(recording);
         return null;
       }
       _sound = recording;
@@ -255,15 +297,16 @@ class ScreenShare extends ChangeNotifier {
     if (!isActive) return;
     _run++;
     final id = _streamId;
+    final wasCamera = isCamera;
     final media = _media;
     final sound = _sound;
     _streamId = null;
     _media = null;
     _sound = null;
     await _disconnect();
-    if (sound != null) await _release(sound);
-    if (!isComputer) await detachFromCapture();
-    if (media != null) await _release(media);
+    if (sound != null) await releaseMedia(sound);
+    if (!isComputer && !wasCamera) await detachFromCapture();
+    if (media != null) await releaseMedia(media);
     if (!isComputer) {
       await stopShareService();
       await Helper.setAndroidAudioConfiguration(AndroidAudioConfiguration.media);
@@ -277,13 +320,6 @@ class ScreenShare extends ChangeNotifier {
     // Set first: the listeners decide what to do with a hidden window when the sharing ends.
     error = message;
     await stop();
-  }
-
-  Future<void> _release(MediaStream media) async {
-    for (final track in media.getTracks()) {
-      await track.stop();
-    }
-    await media.dispose();
   }
 
   Future<void> _disconnect() async {
@@ -300,7 +336,7 @@ class ScreenShare extends ChangeNotifier {
   /// A computer that lost power leaves its stream on the list.
   Future<void> _removeOldShares() async {
     try {
-      final old = (await _api.streams()).where((stream) => stream.ownerId == _account.id && !stream.isLive && stream.key.startsWith('screen-'));
+      final old = (await _api.streams()).where((stream) => stream.ownerId == _account.id && !stream.isLive && stream.key.startsWith(settings!.kind.keyPrefix));
       for (final stream in old) {
         await _api.removeStream(stream.id);
       }
@@ -312,7 +348,7 @@ class ScreenShare extends ChangeNotifier {
   Future<void> _publishAndSave(int run) async {
     final url = await _publish(run);
     if (url == null || run != _run) return;
-    final name = 'Ekran: ${_account.name}';
+    final name = '${settings!.kind.title}: ${_account.name}';
     final id = await _api.saveStream(id: _streamId, name: name, url: url);
     if (run != _run) return await _api.removeStream(id);
     _streamId = id;
@@ -345,8 +381,15 @@ class ScreenShare extends ChangeNotifier {
       for (final transport in _transports) {
         // A new key each time: the server may still hold the previous attempt.
         final random = Random.secure();
-        final key = 'screen-${List.generate(10, (_) => random.nextInt(36).toRadixString(36)).join()}';
-        final token = await _api.publishToken(key);
+        final key = '${settings!.kind.keyPrefix}${List.generate(10, (_) => random.nextInt(36).toRadixString(36)).join()}';
+        final String token;
+        try {
+          token = await _api.publishToken(key);
+        } on ForbiddenException {
+          // The role was checked before, so it is a site that knows only screens.
+          if (!isCamera) rethrow;
+          throw const ApiException('Ta strona nie przyjmuje jeszcze obrazu z kamery. Potrzebna jest wersja 1.10.0.');
+        }
         if (run != _run) return null;
         final url = '$server/app/$key';
         try {
@@ -436,6 +479,8 @@ class ScreenShare extends ChangeNotifier {
       await _applyLimits();
       _bytes = 0;
       _noPicture = 0;
+      _frames = 0;
+      _still = 0;
       _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => unawaited(_readStats(run, peer)));
     }
 
@@ -488,7 +533,7 @@ class ScreenShare extends ChangeNotifier {
   Future<void> _readStats(int run, RTCPeerConnection peer) async {
     bool current() => run == _run && identical(_peer, peer);
     final wanted = settings!;
-    if (wanted.isWindow && !await windowExists(wanted.sourceId)) {
+    if (wanted.kind == ShareKind.window && !await windowExists(wanted.sourceId)) {
       if (current()) await _fail('Udostępniane okno zostało zamknięte.');
       return;
     }
@@ -517,7 +562,10 @@ class ScreenShare extends ChangeNotifier {
         _bytes = bytes;
         _bytesAt = now;
         // Some phones say that they can make H.264 and then give no picture, without any error.
-        _noPicture = number(report, 'framesEncoded') > 0 ? 0 : _noPicture + 1;
+        final frames = number(report, 'framesEncoded').toInt();
+        _noPicture = frames > 0 ? 0 : _noPicture + 1;
+        _still = frames > _frames ? 0 : _still + 1;
+        _frames = frames;
         stats = ShareStats(
           width: number(report, 'frameWidth').toInt(),
           height: number(report, 'frameHeight').toInt(),
@@ -529,10 +577,13 @@ class ScreenShare extends ChangeNotifier {
       }
     }
     if (_noPicture >= _noPictureLimit && state == ShareState.live) {
-      if (_codec == 'VP8') return _fail('Nie udało się wysłać obrazu ekranu. Spróbuj ponownie.');
+      if (_codec == 'VP8') return _fail('Nie udało się wysłać obrazu. Spróbuj ponownie.');
       debugPrint('No picture in $_codec, trying VP8');
       _codec = 'VP8';
       return _reconnect(run);
+    }
+    if (wanted.kind == ShareKind.camera && _frames > 0 && _still >= _stillLimit && state == ShareState.live) {
+      return _fail('Kamera przestała dawać obraz. Sprawdź, czy jest podłączona i czy nie używa jej inny program.');
     }
     if (current() && !_disposed) notifyListeners();
   }

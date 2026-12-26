@@ -52,7 +52,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ..addListener(() {
       if (mounted) setState(() {});
     });
-  late final _share = ScreenShare(widget.api)..addListener(_onShare);
+  late final _share = LiveShare(widget.api)..addListener(_onShare);
   bool _sharing = false;
   bool _present = false;
 
@@ -114,7 +114,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused && !isComputer) _timer?.cancel();
   }
 
-  /// Someone is online with the app in front of them, or while they share the screen from the background.
+  /// Someone is online with the app in front of them, or while they share something from the background.
   void _updatePresence() {
     final watching = _watchedStream;
     _presence.watch(_hidden ? const [] : [..._open.map((stream) => stream.id), ?watching]);
@@ -267,6 +267,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (_share.isActive != _sharing) {
       _sharing = _share.isActive;
       _updatePresence();
+      if (_share.isCamera) unawaited(setFilming(_sharing));
       if (isComputer) unawaited(setSharing(_sharing));
       if (isComputer && _share.error.isNotEmpty) unawaited(showWindow());
     }
@@ -520,10 +521,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // Sites before 1.6.0 cannot take the screen from the app.
       if (account != null && account.sharing != Sharing.unsupported)
         IconButton(
-          tooltip: _share.isActive ? 'Udostępniasz ekran' : 'Udostępnij ekran',
+          tooltip: !_share.isActive
+              ? 'Udostępnij ekran lub kamerę'
+              : _share.isCamera
+              ? 'Nadajesz z kamery'
+              : 'Udostępniasz ekran',
           onPressed: _openShare,
           style: _share.isActive ? IconButton.styleFrom(backgroundColor: scheme.errorContainer, foregroundColor: scheme.onErrorContainer) : null,
-          icon: const Icon(Icons.screen_share_outlined),
+          icon: Icon(_share.isActive && _share.isCamera ? Icons.videocam_outlined : Icons.screen_share_outlined),
         ),
     ];
   }

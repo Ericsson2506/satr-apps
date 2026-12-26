@@ -216,7 +216,7 @@ void FlutterWindow::SetSharing(bool sharing) {
 
 void FlutterWindow::SetTip() {
   wcscpy_s(icon_.szTip,
-           sharing_ ? L"SATR: udost\u0119pniasz ekran" : L"SATR");
+           sharing_ ? L"SATR: nadajesz na \u017cywo" : L"SATR");
 }
 
 void FlutterWindow::AddTrayIcon() {
@@ -300,7 +300,7 @@ void FlutterWindow::Hide() {
     return;
   }
   told_about_tray_ = true;
-  ShowNotice(sharing_ ? L"Nadal udost\u0119pniasz ekran"
+  ShowNotice(sharing_ ? L"Nadal nadajesz na \u017cywo"
                       : L"SATR dzia\u0142a dalej",
              L"Ikona SATR jest przy zegarze. Je\u015bli jej nie wida\u0107, "
              L"kliknij strza\u0142k\u0119 ^ i przeci\u0105gnij j\u0105 na pasek.",

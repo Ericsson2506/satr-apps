@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjection
 import android.net.Uri
@@ -21,6 +22,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.webrtc.CapturerObserver
 import org.webrtc.SurfaceTextureHelper
+import org.webrtc.audio.JavaAudioDeviceModule
 
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
@@ -28,6 +30,8 @@ class MainActivity : FlutterActivity() {
     private var projection: MediaProjection? = null
     private var sound: DeviceSound? = null
     private var picture: ScreenPicture? = null
+    private var filming = false
+    private var wantedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     private val updater by lazy { Updater(this) }
 
     /** Android or the person ended the capture outside the app. */
@@ -71,6 +75,19 @@ class MainActivity : FlutterActivity() {
         return stream
     }
 
+    private fun setFilming(on: Boolean) {
+        filming = on
+        window.decorView.keepScreenOn = on
+        requestedOrientation = wantedOrientation
+    }
+
+    /** The picture of the camera turns with the screen, so the screen follows the phone even when its turning is locked. */
+    override fun setRequestedOrientation(orientation: Int) {
+        wantedOrientation = orientation
+        val free = orientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED || orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        super.setRequestedOrientation(if (filming && free) ActivityInfo.SCREEN_ORIENTATION_SENSOR else orientation)
+    }
+
     private fun stopSharing() {
         channel?.invokeMethod("stopSharing", null)
     }
@@ -79,7 +96,16 @@ class MainActivity : FlutterActivity() {
         when (call.method) {
             "canShareSound" -> result.success(DeviceSound.isSupported)
             "askToShare" -> askToShare(call.arguments == true, result)
-            "startShareService" -> ShareService.start(this) { error ->
+            "askForCamera" -> askForCamera(call.arguments == true, result)
+            "useMicrophone" -> {
+                useMicrophone()
+                result.success(null)
+            }
+            "setFilming" -> {
+                setFilming(call.arguments == true)
+                result.success(null)
+            }
+            "startShareService" -> ShareService.start(this, call.argument<Boolean>("camera") == true, call.argument<Boolean>("sound") == true) { error ->
                 if (error == null) result.success(null) else result.error("service", error, null)
             }
             "attachToCapture" -> result.success(attach(call.argument<Boolean>("sound") == true, call.argument<Int>("height") ?: 0, call.argument<Int>("fps") ?: 30))
@@ -118,6 +144,38 @@ class MainActivity : FlutterActivity() {
                 checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
         }
         ask(wanted, answer)
+    }
+
+    /** Answers what may be used. */
+    private fun askForCamera(withSound: Boolean, result: MethodChannel.Result) {
+        val isAllowed = { permission: String -> checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED }
+        val wanted = buildList {
+            add(Manifest.permission.CAMERA)
+            if (withSound) add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }.filterNot(isAllowed)
+        ask(wanted) {
+            result.success(mapOf("camera" to isAllowed(Manifest.permission.CAMERA), "sound" to (withSound && isAllowed(Manifest.permission.RECORD_AUDIO))))
+        }
+    }
+
+    /** Undoes what attach did for the sound of other apps. */
+    private fun useMicrophone() = try {
+        val device = FlutterWebRTCPlugin.sharedSingleton?.audioDeviceModule
+        if (device != null) {
+            replaceSound(device, null)
+            device.setAudioRecordEnabled(true)
+            android.util.Log.i("SATR", "The microphone is in use")
+        }
+        Unit
+    } catch (error: ReflectiveOperationException) {
+        android.util.Log.w("SATR", "The microphone cannot be used", error)
+        Unit
+    }
+
+    private fun replaceSound(device: JavaAudioDeviceModule, sound: DeviceSound?) {
+        val input = read(device, "audioInput")!!
+        input.javaClass.getDeclaredField("audioBufferCallback").apply { isAccessible = true }.set(input, sound)
     }
 
     private fun ask(wanted: List<String>, answer: () -> Unit) {
@@ -168,8 +226,7 @@ class MainActivity : FlutterActivity() {
             // The microphone is never opened, neither now nor later.
             device.setAudioRecordEnabled(false)
             val next = DeviceSound(current)
-            val input = read(device, "audioInput")!!
-            input.javaClass.getDeclaredField("audioBufferCallback").apply { isAccessible = true }.set(input, next)
+            replaceSound(device, next)
             sound = next
             true
         } catch (error: ReflectiveOperationException) {
