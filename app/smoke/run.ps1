@@ -243,15 +243,34 @@ foreach ($try in 1..3) {
     Start-Sleep 2
 }
 if (!(Select-String -Path $SiteLog -Pattern 'SAVED {"name":"Kamera: Ola","stream_url":"[^"]*/app/camera-' -Quiet)) { throw 'FAILED: the camera is not on the list' }
-$lines = @(Get-Content $StreamLog).Count
-Start-Sleep 12
+# How many pictures arrive in the last seconds, in the middle of all of them.
+function Measure-Camera([string] $When) {
+    $lines = @(Get-Content $StreamLog).Count
+    $process.Refresh()
+    $before = $process.TotalProcessorTime
+    Start-Sleep 10
+    $process.Refresh()
+    $busy = [Math]::Round(($process.TotalProcessorTime - $before).TotalSeconds * 10)
+    $rates = @(Get-Content $StreamLog | Select-Object -Skip $lines | Select-String 'RECEIVED \d+x\d+ (\d+) fps' | ForEach-Object { [int] $_.Matches[0].Groups[1].Value } | Sort-Object)
+    if (!$rates) { throw "FAILED: the picture of the camera does not arrive $When" }
+    $rate = $rates[[Math]::Floor($rates.Count / 2)]
+    Write-Host "RECEIVED from the camera ${When}: $rate fps, CPU: $busy % of one core"
+    $rate
+}
+Start-Sleep 4
 Save-Screen 'camera-live' | Out-Null
+Measure-Camera 'with the preview' | Out-Null
 Assert-Running 'with the camera on'
-$received = @(Get-Content $StreamLog | Select-Object -Skip $lines | Select-String 'RECEIVED (\d+)x(\d+) ([1-9]\d*) fps' | Select-Object -Last 5)
-$received | ForEach-Object { Write-Host $_.Line }
-if (!$received) { throw 'FAILED: the picture of the camera does not arrive' }
-Invoke-Click 614 581
+# Nothing is drawn in a hidden window, so this is what the sending itself can do on a machine without a graphics card.
+Invoke-Click 470 583
+Start-Sleep 1
+$process.Refresh()
+$process.CloseMainWindow() | Out-Null
+Start-Sleep 4
+$rate = Measure-Camera 'with the window hidden'
+Invoke-TrayMenu 2 3 'menu-camera'
 if (!(Wait-Request 'DELETE /api/streams/3' 3 20)) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the camera did not end' }
+if ($rate -lt 20) { throw "FAILED: only $rate pictures per second from the camera" }
 Start-Sleep 2
 Invoke-TrayMenu 2 2 'menu-idle'
 if (!$process.WaitForExit(20000)) { throw 'FAILED: the app did not close' }
