@@ -88,6 +88,11 @@ Assert-Running 'at start'
 [Native]::MoveWindow($process.MainWindowHandle, 0, 0, 800, 700, $true) | Out-Null
 [Native]::SetForegroundWindow($process.MainWindowHandle) | Out-Null
 Start-Sleep 3
+# The settings have no version, like those of an app updated from 0.8.0, so it first tells what is new.
+Save-Screen 'news' | Out-Null
+Invoke-Click 550 454
+Start-Sleep 2
+if (!(Select-String -Path "$settings\shared_preferences.json" -Pattern '"flutter.seenVersion":"(?!0\.8\.0")' -Quiet)) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the news were not read' }
 Save-Screen 'list' | Out-Null
 Invoke-Click 145 58
 Start-Sleep 6
