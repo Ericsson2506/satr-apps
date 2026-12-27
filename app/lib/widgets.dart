@@ -123,12 +123,58 @@ class PeopleList extends StatelessWidget {
         children: [
           Avatar(name: people[index].name, photo: api.resolve(people[index].avatar), color: people[index].color, size: size),
           Expanded(
-            child: Text(people[index].name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(people[index].name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+                if (people[index].devices.isNotEmpty) _Devices(people[index].devices, color: color?.withValues(alpha: 0.7) ?? Theme.of(context).colorScheme.onSurfaceVariant),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+class _Devices extends StatelessWidget {
+  const _Devices(this.devices, {required this.color});
+  final List<({OnlineDevice device, int count})> devices;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 10,
+    children: [
+      for (final (:device, :count) in devices)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [
+            Icon(
+              switch (device) {
+                OnlineDevice.web => Icons.language,
+                OnlineDevice.android => Icons.smartphone,
+                OnlineDevice.windows => Icons.window,
+                OnlineDevice.tv => Icons.tv,
+              },
+              size: 14,
+              color: color,
+            ),
+            Text(
+              switch (device) {
+                    OnlineDevice.web => 'Strona',
+                    OnlineDevice.android => 'Android',
+                    OnlineDevice.windows => 'Windows',
+                    OnlineDevice.tv => 'Telewizor',
+                  } +
+                  (count > 1 ? ' ×$count' : ''),
+              style: TextStyle(fontSize: 12, color: color),
+            ),
+          ],
+        ),
+    ],
+  );
 }
 
 const _wihe = '/logo-wihe.svg';

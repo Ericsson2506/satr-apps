@@ -343,6 +343,32 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('people have the devices they are on, and older sites send none', (tester) async {
+    final people = [
+      Person.fromJson({
+        'userId': 1,
+        'displayName': 'Ola',
+        'devices': [
+          {'device': 'web', 'count': 1},
+          {'device': 'android', 'count': 2},
+          {'device': 'fridge', 'count': 1},
+        ],
+      }),
+      Person.fromJson({'userId': 2, 'displayName': 'Kuba'}),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PeopleList(people: people, api: apiWith({}), empty: ''),
+        ),
+      ),
+    );
+    expect(find.text('Strona'), findsOneWidget);
+    expect(find.text('Android ×2'), findsOneWidget);
+    expect(find.byType(Icon), findsNWidgets(2));
+    expect(find.text('Kuba'), findsOneWidget);
+  });
+
   testWidgets('only live streams are listed', (tester) async {
     SharedPreferences.setMockInitialValues({'notices': false});
     mockPhone(tester);

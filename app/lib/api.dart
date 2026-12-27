@@ -140,16 +140,30 @@ class Account {
 
 /// Someone who has the site or an app open.
 class Person {
-  const Person({required this.id, required this.name, required this.avatar, required this.color});
+  const Person({required this.id, required this.name, required this.avatar, required this.color, this.devices = const []});
 
-  factory Person.fromJson(Map<String, dynamic> json) =>
-      Person(id: (json['userId'] as num).toInt(), name: json['displayName']?.toString() ?? '', avatar: json['avatarUrl']?.toString() ?? '', color: json['color']?.toString() ?? '');
+  factory Person.fromJson(Map<String, dynamic> json) => Person(
+    id: (json['userId'] as num).toInt(),
+    name: json['displayName']?.toString() ?? '',
+    avatar: json['avatarUrl']?.toString() ?? '',
+    color: json['color']?.toString() ?? '',
+    devices: [
+      for (final item in json['devices'] as List? ?? const [])
+        if (OnlineDevice.values.asNameMap()[item['device']] case final device?) (device: device, count: (item['count'] as num).toInt()),
+    ],
+  );
 
   final int id;
   final String name;
   final String avatar;
   final String color;
+
+  /// Empty on sites before 1.15.0.
+  final List<({OnlineDevice device, int count})> devices;
 }
+
+/// What a person has the site open on, named as the site names it.
+enum OnlineDevice { web, android, windows, tv }
 
 /// An app the site offers for download.
 class AppFile {

@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.10.0",
+    "news": [
+      { "text": "Lista osób online i lista oglądających pokazują, na czym kto jest: na stronie, na telefonie, w aplikacji Windows czy na telewizorze.", "on": ["android", "windows"] },
+      { "text": "Inni widzą na liście osób online, że oglądasz na telewizorze.", "on": ["webos"] }
+    ]
+  },
+  {
     "version": "0.9.0",
     "news": [
       { "text": "SATR działa też na telewizorach LG od 2021 roku. Telewizor zalogujesz, skanując kod QR w menu konta.", "on": ["android"] },
