@@ -30,6 +30,8 @@ const answers = {
     'GET /api/ome/servers': [{ id: 1, name: 'Test', ip: process.env.STREAM_HOST || '10.0.2.2', port_ws: 3333, port_wss: 0 }],
     'POST /api/streams': { id: 3 },
     'DELETE /api/streams/3': { success: true },
+    // The new address after a broken connection.
+    'PUT /api/streams/3': { success: true },
     'GET /api/streams': [stream, { ...stream, id: 2, name: 'Drugi', server_icon: 'i1', server_look: { text: 'D1', color: '#c2255c' }, owner_display_name: 'Kuba', owner_color: '#c2410c' }],
     'POST /api/presence': { users: [{ userId: 1, displayName: 'Ola', avatarUrl: '', color: '#1098ad' }, { userId: 2, displayName: 'Kuba', avatarUrl: '', color: '#c2410c' }] },
     'GET /api/streams/1/viewers': { viewers: [{ userId: 2, displayName: 'Kuba', avatarUrl: '', color: '#c2410c' }] },

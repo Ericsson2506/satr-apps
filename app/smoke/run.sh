@@ -206,8 +206,13 @@ sleep 16
 [ "$(running)" = "$process" ] || fail 'the app closed with the camera on'
 [ "$(requests 'DELETE /api/streams/3 ')" = 1 ] || fail 'the camera stopped behind another app'
 adb shell am start -n "$app/.MainActivity"
-sleep 2
-sends || fail 'the camera sends nothing after coming back'
+# On a slow emulator the connection can break. Then the app connects again, which takes a moment.
+again=$(requests 'PUT /api/streams/3 ')
+if [ "$again" != 0 ]; then
+    echo "The camera connected again $again times"
+    adb logcat -d | grep -E 'onConnectionChange|input_fps|Camera|flutter *:|SATR *:|freez|lowmem' | cut -c1-220 | tail -60
+fi
+wait_for 20 sends || fail 'the camera sends nothing after coming back'
 tap 'Zakończ udostępnianie' || fail 'no way to end the camera'
 sleep 4
 [ "$(requests 'DELETE /api/streams/3 ')" = 2 ] || fail 'the camera stayed on the list'
