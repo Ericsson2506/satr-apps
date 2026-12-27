@@ -119,12 +119,15 @@ for _ in 1 2 3; do
     sleep 1
     adb shell input tap 498 42
     wait_for 5 small && break
-    shot button
 done
 small || fail 'the button does not open the small window'
+# Coming back in the middle of the animation confuses Android 15, which then draws the app in the place of the small window.
+sleep 4
+shot button
 adb shell am start -n "$app/.MainActivity"
 wait_for 10 large || fail 'the stream stayed in the small window after the button'
-sleep 3
+sleep 4
+shot returned
 adb shell input keyevent KEYCODE_BACK
 adb shell pm grant "$app" android.permission.CAMERA
 tap 'Konto' || fail 'no way back to the list'
