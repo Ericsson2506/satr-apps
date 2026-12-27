@@ -1,15 +1,15 @@
 {
-    "id": "app.satr.tvtest",
-    "version": "0.1.0",
+    "id": "app.satr.tv",
+    "version": "0.0.0",
     "vendor": "SATR",
     "type": "web",
     "main": "index.html",
-    "title": "SATR Test",
+    "title": "SATR",
     "icon": "icon.png",
     "largeIcon": "largeIcon.png",
     "bgColor": "#242424",
     "iconColor": "#5f3dc4",
     "resolution": "1920x1080",
     "disableBackHistoryAPI": true,
-    "requiredACG": []
+    "requiredACG": ["systemconfig.query"]
 }

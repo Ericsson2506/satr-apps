@@ -1,0 +1,168 @@
+/* Every TV shows the app on 1920 × 1080 points. Sizes are for reading from a sofa. */
+* { box-sizing: border-box; margin: 0; }
+
+body {
+    overflow: hidden;
+    background: #242424;
+    color: #e0e0e0;
+    font: 32px/1.35 "LG Smart UI", system-ui, sans-serif;
+}
+
+[hidden] { display: none !important; }
+
+button {
+    border: 0;
+    background: #2e2e2e;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+/* The only sign of where the remote is, so it is the strongest thing on the screen. */
+button:focus {
+    outline: 0;
+    box-shadow: 0 0 0 6px #ffffff;
+}
+
+h1 { color: #ffffff; font-size: 60px; font-weight: 700; line-height: 1.15; }
+
+.icon { display: inline-block; width: 1.1em; height: 1.1em; }
+.icon svg { display: block; width: 100%; height: 100%; }
+.logo { width: 99px; height: 60px; color: #ffffff; }
+
+.message { min-height: 44px; color: #ffa8a8; }
+
+.avatar {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    font-size: 42px;
+    font-weight: 700;
+}
+
+.avatar img {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: calc(100% - 8px);
+    height: calc(100% - 8px);
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.server {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    overflow: hidden;
+    border-radius: 12px;
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.server img { width: 100%; height: 100%; object-fit: contain; }
+
+.names { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.name, .owner { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name { color: #ffffff; font-size: 36px; font-weight: 600; }
+.owner { color: #b0b0b0; font-size: 28px; }
+
+/* Here the arrows change the stream, so the focus means nothing. Only the pointer uses the buttons. */
+.round:focus { box-shadow: none; }
+.round:hover { box-shadow: 0 0 0 6px #ffffff; }
+
+/* Login */
+
+.login { display: flex; align-items: center; justify-content: space-between; height: 1080px; padding: 90px 140px; }
+.login-text { width: 880px; }
+.login h1 { margin: 56px 0 36px; }
+.login ol { padding-left: 48px; }
+.login li { margin-bottom: 28px; padding-left: 12px; }
+.login strong { color: #ffffff; }
+.code { margin-top: 8px; color: #ffffff; font-size: 84px; font-weight: 700; letter-spacing: 6px; line-height: 1.2; }
+
+.qr-place { width: 620px; height: 620px; border-radius: 32px; background: #2e2e2e; }
+.qr { height: 100%; overflow: hidden; border-radius: 32px; background: #ffffff; }
+.qr svg { display: block; width: 100%; height: 100%; }
+
+/* List */
+
+.list { height: 1080px; padding: 48px 90px 90px; overflow-y: auto; }
+.list::-webkit-scrollbar { display: none; }
+.list header { display: flex; align-items: center; margin-bottom: 44px; }
+.online { display: flex; flex: 1; align-items: center; justify-content: flex-end; margin-right: 36px; color: #b0b0b0; }
+.online .icon { margin-right: 12px; }
+.account { padding: 0; border-radius: 50%; }
+.account .avatar { width: 80px; height: 80px; font-size: 36px; }
+.list .message { margin: 8px 0; }
+
+.streams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-gap: 32px; }
+.stream { display: flex; align-items: center; height: 168px; padding: 0 36px; border-radius: 20px; }
+.stream:focus { background: #3b3b3b; }
+.stream .names { margin: 0 28px; }
+.empty { grid-column: 1 / -1; color: #b0b0b0; }
+
+/* Account */
+
+.account-page { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 1080px; }
+.account-page .avatar { width: 200px; height: 200px; font-size: 88px; }
+.account-page h1 { margin: 32px 0 56px; }
+.row { display: flex; margin-bottom: 40px; }
+.button { height: 92px; margin: 0 16px; padding: 0 48px; border-radius: 16px; font-weight: 600; }
+.primary { background: linear-gradient(90deg, #0b7285, #7048e8); color: #ffffff; }
+.version { color: #b0b0b0; font-size: 26px; }
+
+/* Stream */
+
+.watch { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: #000000; }
+.watch.idle { cursor: none; }
+.watch video { display: block; width: 100%; height: 100%; opacity: 0; }
+.watch.playing video { opacity: 1; }
+
+.status { position: absolute; top: 50%; right: 0; left: 0; text-align: center; transform: translateY(-50%); pointer-events: none; }
+
+.spinner {
+    display: inline-block;
+    width: 72px;
+    height: 72px;
+    margin-bottom: 24px;
+    border: 7px solid rgba(255, 255, 255, .25);
+    border-top-color: #ffffff;
+    border-radius: 50%;
+    animation: turn 1s linear infinite;
+}
+
+@keyframes turn { to { transform: rotate(1turn); } }
+
+.bar {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    padding: 160px 90px 60px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, .85));
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s;
+}
+
+.bar.shown { opacity: 1; }
+.bar.shown button { pointer-events: auto; }
+.title { display: flex; flex: 1; align-items: center; min-width: 0; margin-right: 40px; }
+.title .names { flex: 0 1 auto; margin: 0 28px; }
+.viewers { display: flex; align-items: center; }
+.viewers .avatar { width: 56px; height: 56px; margin-left: -12px; font-size: 24px; }
+.viewers > span:last-child { margin-left: 20px; }
+.round { display: flex; align-items: center; justify-content: center; width: 80px; height: 80px; margin-left: 28px; border-radius: 50%; font-size: 40px; }

@@ -31,12 +31,11 @@ jobs:
         run: |
           version=$(sed -n 's/^version: \([0-9.]*\).*/\1/p' app/pubspec.yaml)
           if [ "$TAG" != "v$version" ]; then echo "::error::The tag is $TAG, but the app has version $version"; exit 1; fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
           mkdir -p files
-          # take <workflow> <file>
+          # take <workflow> <file> <what it is built from…>
           take() {
             # The build belongs to the last push that changed the app, which may be older than the tag.
-            changed=$(git log -1 --format=%H -- app ".github/workflows/$1")
+            changed=$(git log -1 --format=%H -- "${@:3}" ".github/workflows/$1")
             run=
             for commit in $(git rev-list "$changed^..HEAD"); do
               run=$(gh api "repos/$GH_REPO/actions/workflows/$1/runs?head_sha=$commit&per_page=1" --jq '.workflow_runs[0].id // empty')
@@ -51,12 +50,7 @@ jobs:
             gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "files/$2"
             echo "${digest#sha256:}  files/$2" | sha256sum --check
           }
-          take android.yml "satr-$version.apk"
-          take windows.yml "satr-$version-setup.exe"
-      - name: Build the TV test app
-        working-directory: webos-test
-        run: |
-          npm ci
-          npm run package
-          cp dist/*.ipk "../files/satr-$VERSION-webos-test.ipk"
+          take android.yml "satr-$version.apk" app
+          take windows.yml "satr-$version-setup.exe" app
+          take webos.yml "satr-$version.ipk" webos app/pubspec.yaml app/smoke/site.js app/smoke/browser-stream.js
       - run: gh release upload "$TAG" files/* --clobber

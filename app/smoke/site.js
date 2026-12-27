@@ -1,11 +1,15 @@
 // Stands in for the site: one account, two live streams, every login is approved at once, and sharing the screen is allowed.
 // After POST /test/live one more stream is live, and after the next one it is not.
+// After POST /test/wait logins wait until POST /test/approve, and after POST /test/expire the next question about one says that it expired.
+// After POST /test/revoke the key of the app no longer works, until the next login.
 // After POST /test/offer it offers the files of UPDATE_ANDROID and UPDATE_WINDOWS as a new version.
 const http = require('node:http');
 const fs = require('node:fs');
 
 const updates = { android: process.env.UPDATE_ANDROID, windows: process.env.UPDATE_WINDOWS };
 let offered = false;
+let login = 'approved';
+let revoked = false;
 // The site answers at once when this changes.
 let extra = false;
 
@@ -23,9 +27,9 @@ const stream = {
 
 const answers = {
     'POST /api/devices/login': {
-        deviceCode: 'code', userCode: 'KTPM-RXQD', verificationUrlComplete: 'http://10.0.2.2:4004/tv?code=KTPM-RXQD', expiresIn: 600, interval: 1,
+        deviceCode: 'code', userCode: 'KTPM-RXQD', verificationUrl: 'http://10.0.2.2:4004/tv', verificationUrlComplete: 'http://10.0.2.2:4004/tv?code=KTPM-RXQD', expiresIn: 600, interval: 1,
     },
-    'POST /api/devices/login/token': { status: 'approved', token: 'key' },
+    'DELETE /api/devices/me': { success: true },
     'GET /api/devices/me': { id: 1, name: 'Ola', username: 'ola', avatarUrl: '', color: '#1098ad', sharing: 'allowed' },
     'GET /api/ome/servers': [{ id: 1, name: 'Test', ip: process.env.STREAM_HOST || '10.0.2.2', port_ws: 3333, port_wss: 0 }],
     'POST /api/streams': { id: 3 },
@@ -57,6 +61,33 @@ function answerLive(url, response) {
 }
 
 http.createServer((request, response) => {
+    // Like the site: an app on a TV asks from an address of its own.
+    response.setHeader('Access-Control-Allow-Origin', '*');
+    response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    response.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE');
+    if (request.method === 'OPTIONS') return response.writeHead(204).end();
+    if (request.url === '/logo-wihe.svg') {
+        response.writeHead(200, { 'Content-Type': 'image/svg+xml' });
+        return response.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#b91c1c"/></svg>');
+    }
+    const state = { '/test/wait': 'pending', '/test/approve': 'approved', '/test/expire': 'expired' }[request.url];
+    if (state) {
+        login = state;
+        return response.end();
+    }
+    if (request.url === '/test/revoke') {
+        revoked = true;
+        return response.end();
+    }
+    if (request.url === '/api/devices/login/token') {
+        const status = login;
+        if (login === 'expired') login = 'pending';
+        if (status === 'approved') revoked = false;
+        console.log(request.method, request.url, status);
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        return response.end(JSON.stringify(status === 'approved' ? { status, token: 'key' } : { status }));
+    }
+    if (revoked && request.headers.authorization) return response.writeHead(401).end();
     if (request.url === '/test/live') {
         extra = !extra;
         return response.end();

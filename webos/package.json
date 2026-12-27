@@ -1,0 +1,14 @@
+{
+  "name": "satr-webos",
+  "private": true,
+  "scripts": {
+    "package": "node build.js",
+    "test": "node --test test/unit.test.mjs"
+  },
+  "devDependencies": {
+    "@liquid-js/qrcode-generator": "^1.1.10",
+    "@webos-tools/cli": "^3.2.6",
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "2.0.0"
+  }
+}

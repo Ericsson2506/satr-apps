@@ -1,0 +1,45 @@
+name: webOS
+
+on:
+  push:
+    branches: [main]
+    paths: [webos/**, app/pubspec.yaml, app/smoke/site.js, app/smoke/browser-stream.js, .github/workflows/webos.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: webos
+    steps:
+      - uses: actions/checkout@v6
+      - run: npm ci
+      - run: npm test
+      # The engine of webOS 6. A later one would hide code that these TVs do not know.
+      - name: Get Chromium 79
+        run: |
+          curl -sSfo "$RUNNER_TEMP/chromium.zip" https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/706915/chrome-linux.zip
+          unzip -q "$RUNNER_TEMP/chromium.zip" -d "$RUNNER_TEMP"
+      - name: Use the app with a remote
+        run: |
+          npm install --silent --prefix "$RUNNER_TEMP/stream" ws playwright-core
+          cp ../app/smoke/browser-stream.js "$RUNNER_TEMP/stream/"
+          STREAM_HOST=127.0.0.1 nohup node ../app/smoke/site.js > "$RUNNER_TEMP/site.log" 2>&1 &
+          BROWSER=chrome nohup node "$RUNNER_TEMP/stream/browser-stream.js" > "$RUNNER_TEMP/stream.log" 2>&1 &
+          SERVER=http://127.0.0.1:4004 npm run package
+          for _ in $(seq 60); do grep -q ready "$RUNNER_TEMP/stream.log" && break; sleep 1; done
+          BROWSER="$RUNNER_TEMP/chrome-linux/chrome" node test/remote.js
+      - if: failure()
+        run: tail -n 60 "$RUNNER_TEMP/site.log" "$RUNNER_TEMP/stream.log"
+      - run: npm run package
+      # A single file is published as it is, without a zip around it.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: webos/dist/*.ipk
+          archive: false
+          if-no-files-found: error

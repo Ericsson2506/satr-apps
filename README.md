@@ -2,10 +2,11 @@
 
 [![Testy na Androidzie](https://github.com/Ericsson2506/satr-apps/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/Ericsson2506/satr-apps/actions/workflows/android.yml)
 [![Testy na Windowsie](https://github.com/Ericsson2506/satr-apps/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Ericsson2506/satr-apps/actions/workflows/windows.yml)
+[![Testy na webOS](https://github.com/Ericsson2506/satr-apps/actions/workflows/webos.yml/badge.svg?branch=main)](https://github.com/Ericsson2506/satr-apps/actions/workflows/webos.yml)
 [![Flutter 3.50](https://img.shields.io/badge/Flutter-3.50-02569B?style=flat&logo=flutter&logoColor=white)](https://flutter.dev)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Android-7F52FF?style=flat&logo=kotlin&logoColor=white)](app/android)
 [![C++](https://img.shields.io/badge/C%2B%2B-Windows-00599C?style=flat&logo=cplusplus&logoColor=white)](app/windows)
-[![Pobierz z Releases](https://img.shields.io/badge/Pobierz-APK_%7C_EXE-6741D9?style=flat&logo=github&logoColor=white)](https://github.com/Ericsson2506/satr-apps/releases)
+[![Pobierz z Releases](https://img.shields.io/badge/Pobierz-APK_%7C_EXE_%7C_IPK-6741D9?style=flat&logo=github&logoColor=white)](https://github.com/Ericsson2506/satr-apps/releases)
 [![Strona SATR](https://img.shields.io/badge/Strona-SATR-1098AD?style=flat)](https://github.com/Ericsson2506/satr-new-generation)
 
 Aplikacje do oglądania streamów z [SATR](https://github.com/Ericsson2506/satr-new-generation), bez dołączonej przeglądarki.
@@ -14,7 +15,7 @@ Aplikacje do oglądania streamów z [SATR](https://github.com/Ericsson2506/satr-
 | --- | --- | --- |
 | [Android](app) | `satr-<wersja>.apk` | Gotowa |
 | [Windows](app) | `satr-<wersja>-setup.exe` | Gotowa |
-| [webOS](webos-test) (telewizory LG) | `satr-<wersja>-webos-test.ipk` | Tylko test, sprawdza, co obsługuje telewizor |
+| [webOS](webos) (telewizory LG od 2021 roku) | `satr-<wersja>.ipk` | Gotowa, [instaluje się z komputera](webos/README.md) |
 
 ## Wygląd
 
@@ -30,6 +31,10 @@ Aplikacje do oglądania streamów z [SATR](https://github.com/Ericsson2506/satr-
   <img src="docs/android-stream.webp" width="260" alt="Otwarty stream">
 </p>
 
+### Telewizor LG
+
+<img src="docs/webos.webp" alt="Lista streamów na telewizorze, z zaznaczonym pierwszym">
+
 ## Powiadomienia
 
 Aplikacje dają znać, gdy ktoś zaczyna lub kończy stream. Wyłącza się je w menu konta.
@@ -44,7 +49,7 @@ Na Androidzie 8 i nowszym stream przechodzi do małego okna, gdy wyjdziesz z apl
 ## Nowe wydanie
 
 1. Podnieś `version` w `app/pubspec.yaml` i wyślij zmiany na `main`.
-2. Opublikuj wydanie z tagiem `v<wersja>`, na przykład `v0.4.0`. Pliki dołączą się same, gdy **Android** i **Windows** w **Actions** przejdą testy.
+2. Opublikuj wydanie z tagiem `v<wersja>`, na przykład `v0.4.0`. Pliki dołączą się same, gdy **Android**, **Windows** i **webOS** w **Actions** przejdą testy.
 3. Strona SATR od wersji 1.12.0 pobierze pliki sama w ciągu pół godziny, jeśli to repozytorium jest publiczne. Od razu zrobi to przycisk **Sprawdź teraz** w **Ustawienia → Profil → Aplikacje**. Na starszej stronie podmień tam pliki ręcznie.
 
 Gdy pliki się nie dołączą, uruchom **Actions → Release → Run workflow** i podaj tag.

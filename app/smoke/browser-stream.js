@@ -94,7 +94,7 @@ function createReceiver(id) {
             if (message.command === 'request_offer') {
                 socket.send(JSON.stringify({ command: 'offer', id, peer_id: 0, code: 200, ...(await page.evaluate(sends ? createReceiver : createOffer, id)) }));
             } else if (message.command === 'answer') {
-                await page.evaluate(([peer, sdp]) => window.peers[peer].setRemoteDescription(sdp), [id, message.sdp]);
+                await page.evaluate(([peer, sdp]) => window.peers[peer].setRemoteDescription(sdp), [id, message.sdp]).catch((error) => console.log(error.message));
             } else if (message.command === 'candidate') {
                 for (const candidate of message.candidates) {
                     await page.evaluate(([peer, value]) => window.peers[peer].addIceCandidate(value), [id, candidate]).catch((error) => console.log(error.message));
