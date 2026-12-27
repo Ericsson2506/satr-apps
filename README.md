@@ -41,6 +41,6 @@ Aplikacje dają znać, gdy ktoś zaczyna lub kończy stream. Wyłącza się je w
 
 1. Podnieś `version` w `app/pubspec.yaml` i wyślij zmiany na `main`.
 2. Opublikuj wydanie z tagiem `v<wersja>`, na przykład `v0.4.0`. Pliki dołączą się same, gdy **Android** i **Windows** w **Actions** przejdą testy.
-3. Na stronie SATR podmień pliki w **Ustawienia → Profil → Aplikacje**.
+3. Strona SATR od wersji 1.12.0 pobierze pliki sama w ciągu pół godziny, jeśli to repozytorium jest publiczne. Od razu zrobi to przycisk **Sprawdź teraz** w **Ustawienia → Profil → Aplikacje**. Na starszej stronie podmień tam pliki ręcznie.
 
 Gdy pliki się nie dołączą, uruchom **Actions → Release → Run workflow** i podaj tag.
