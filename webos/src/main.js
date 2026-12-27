@@ -3,6 +3,7 @@ import { Api } from './api.js';
 import { accountScreen } from './account.js';
 import { listScreen } from './list.js';
 import { loginScreen } from './login.js';
+import { hasUnreadNews, newsScreen } from './news.js';
 import { nextBox } from './rules.js';
 import { leave } from './tv.js';
 import { watchScreen } from './watch.js';
@@ -50,7 +51,7 @@ const app = {
     leave,
 };
 
-const SCREENS = { login: loginScreen, list: listScreen, account: accountScreen, watch: watchScreen };
+const SCREENS = { login: loginScreen, list: listScreen, account: accountScreen, news: newsScreen, watch: watchScreen };
 let screen = null;
 
 async function sendPresence() {
@@ -111,8 +112,9 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 
+const updated = hasUnreadNews(VERSION);
 if (app.api.key) {
-    app.open('list');
+    app.open(updated ? 'news' : 'list');
     sendPresence();
 } else {
     app.open('login');

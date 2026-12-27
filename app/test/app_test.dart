@@ -17,6 +17,7 @@ import 'package:satr/stream_window.dart';
 import 'package:satr/tv_scanner_page.dart';
 import 'package:satr/update.dart';
 import 'package:satr/version.dart';
+import 'package:satr/whats_new.dart';
 import 'package:satr/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -286,6 +287,59 @@ void main() {
     await open();
     expect(find.text('Włącz powiadomienia'), findsNothing);
     expect(calls, contains('startNotices https://example.com'));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('every platform reads its own news, also of the current version', () {
+    final json = File('assets/whats_new.json').readAsStringSync();
+    for (final platform in ['android', 'windows', 'webos']) {
+      expect(readNews(json, platform).first.version, appVersion, reason: platform);
+    }
+    expect(readNews(json, 'windows').map((item) => item.version), isNot(contains('0.8.0')));
+    expect(
+      newsSince([
+        (version: '99.0.0', news: ['x']),
+        (version: appVersion, news: ['x']),
+        (version: '0.1.0', news: ['x']),
+      ], '0.8.0').map((item) => item.version),
+      [appVersion],
+    );
+  });
+
+  testWidgets('an updated app tells once what is new, and a new app does not', (tester) async {
+    mockPhone(tester);
+    Future<void> open() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomePage(
+            key: UniqueKey(),
+            api: apiWith({
+              '/api/streams': [],
+              '/api/devices/me': {'name': 'Ola', 'username': 'ola'},
+            }),
+            onSignedOut: ({String notice = ''}) {},
+          ),
+        ),
+      );
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 3));
+    }
+
+    SharedPreferences.setMockInitialValues({'notices': false});
+    await prepareNews(await SharedPreferences.getInstance(), signedIn: false);
+    await open();
+    expect(find.text('Co nowego'), findsNothing);
+
+    SharedPreferences.setMockInitialValues({'notices': false});
+    await prepareNews(await SharedPreferences.getInstance(), signedIn: true);
+    await open();
+    expect(find.text('Co nowego'), findsOneWidget);
+    expect(find.text('Wersja $appVersion'), findsOneWidget);
+    await tester.tap(find.text('Gotowe'));
+    await tester.pumpAndSettle();
+    expect(find.text('Co nowego'), findsNothing);
+    await open();
+    expect(find.text('Co nowego'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

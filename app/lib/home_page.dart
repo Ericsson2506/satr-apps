@@ -16,6 +16,7 @@ import 'tv_scanner_page.dart';
 import 'update.dart';
 import 'version.dart';
 import 'watch_page.dart';
+import 'whats_new.dart';
 import 'widgets.dart';
 
 const _refreshEvery = Duration(seconds: 5);
@@ -68,6 +69,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// Whether the person wants notices about streams. Null until it is known.
   bool? _notices;
   bool _askedAboutNotices = false;
+  bool _checkedNews = false;
   final _news = LiveNews();
 
   @override
@@ -143,6 +145,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (saved == true) await startNotices(widget.api.server);
     final stream = await takeOpenedStream();
     if (stream != null) await _openFromNotice(stream);
+  }
+
+  /// After an update: tells once what is new, when that disturbs nothing.
+  Future<void> _showNews() async {
+    if (_checkedNews || _hidden || _open.isNotEmpty) return;
+    _checkedNews = true;
+    final news = await unreadNews();
+    if (news.isEmpty || !mounted) return;
+    if (ModalRoute.of(context)?.isCurrent != true) {
+      _checkedNews = false;
+      return;
+    }
+    await showNews(context, news);
+    await saveNewsRead();
   }
 
   /// A phone asks once, because the notices need permissions there.
@@ -238,7 +254,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _error = '';
       });
       _tellNews(_streams!, account);
-      unawaited(_askAboutNotices());
+      unawaited(_showNews().then((_) => _askAboutNotices()));
     } on SignedOutException catch (error) {
       if (mounted) widget.onSignedOut(notice: error.message);
     } on ApiException catch (error) {
@@ -374,6 +390,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               leading: const Icon(Icons.system_update_alt),
               title: Text(_update == null ? 'Wersja $appVersion' : 'Zaktualizuj do ${_update!.version}'),
               subtitle: Text(_update == null ? 'Dotknij, żeby sprawdzić, czy jest nowsza' : 'Masz wersję $appVersion'),
+              trailing: IconButton(
+                tooltip: 'Co nowego',
+                icon: const Icon(Icons.info_outline),
+                onPressed: () async {
+                  Navigator.of(context).pop();
+                  final news = await allNews();
+                  if (mounted) await showNews(this.context, news);
+                },
+              ),
               onTap: () {
                 Navigator.of(context).pop();
                 unawaited(_checkUpdateNow());

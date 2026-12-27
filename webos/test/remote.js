@@ -120,6 +120,16 @@ const BACK = 461;
         await press(BACK);
         await shows('Drugi');
 
+        // The first start after an update.
+        await page.evaluate(() => localStorage.setItem('seenVersion', '0.1.0'));
+        await page.reload();
+        await shows('Co nowego');
+        await shot('news');
+        await press('Enter');
+        await shows('Drugi');
+        await page.reload();
+        await shows('Drugi');
+
         // The person signs the TV out on the site.
         await tell('wait');
         await tell('revoke');
@@ -131,6 +141,8 @@ const BACK = 461;
         await press('ArrowUp');
         await press('Enter');
         await press('ArrowRight');
+        await press('ArrowRight');
+        assert.equal(await focused(), 'Wyloguj telewizor');
         await tell('wait');
         await press('Enter');
         await shows('Zaloguj telewizor');

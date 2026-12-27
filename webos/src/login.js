@@ -1,24 +1,9 @@
-import { QRCodeMinimal } from '@liquid-js/qrcode-generator';
 import { SignedOutError } from './api.js';
+import { qrCode } from './qr.js';
 import { readModel } from './tv.js';
 import { h, logo } from './view.js';
 
 const TRY_AGAIN = 5000;
-
-function qrCode(text) {
-    const code = new QRCodeMinimal(0, 'M');
-    code.addData(text);
-    code.make();
-    const count = code.getModuleCount();
-    let path = '';
-    for (let row = 0; row < count; row++) {
-        for (let column = 0; column < count; column++) if (code.isDark(row, column)) path += `M${column} ${row}h1v1h-1z`;
-    }
-    const box = h('div', { class: 'qr', role: 'img', 'aria-label': 'Kod QR do logowania' });
-    // Phones need an empty margin around the code.
-    box.innerHTML = `<svg viewBox="-3 -3 ${count + 6} ${count + 6}" shape-rendering="crispEdges"><path d="${path}"/></svg>`;
-    return box;
-}
 
 /** Shows a code to confirm on a phone or a computer. A new one takes its place when it expires. */
 export function loginScreen(app, notice) {
@@ -53,7 +38,7 @@ export function loginScreen(app, notice) {
             if (own !== run) return;
             const expires = Date.now() + login.expiresIn * 1000;
             qr.textContent = '';
-            qr.append(qrCode(login.verificationUrlComplete));
+            qr.append(qrCode(login.verificationUrlComplete, 'Kod QR do logowania'));
             code.textContent = login.userCode;
             address.textContent = login.verificationUrl.replace(/^https?:\/\//, '');
             message.textContent = notice || '';

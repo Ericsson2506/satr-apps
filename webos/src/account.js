@@ -35,6 +35,7 @@ export function accountScreen(app) {
         h('h1', {}, account.name || ''),
         h('div', { class: 'row' },
             h('button', { class: 'button primary', 'data-first': true, onclick: () => app.open('list') }, 'Wróć do streamów'),
+            h('button', { class: 'button', onclick: () => app.open('news') }, 'Co nowego'),
             signOut,
         ),
         message,

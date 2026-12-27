@@ -52,5 +52,5 @@ jobs:
           }
           take android.yml "satr-$version.apk" app
           take windows.yml "satr-$version-setup.exe" app
-          take webos.yml "satr-$version.ipk" webos app/pubspec.yaml app/smoke/site.js app/smoke/browser-stream.js
+          take webos.yml "satr-$version.ipk" webos app/pubspec.yaml app/assets/whats_new.json app/smoke/site.js app/smoke/browser-stream.js
       - run: gh release upload "$TAG" files/* --clobber

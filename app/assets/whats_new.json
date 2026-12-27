@@ -1,0 +1,23 @@
+[
+  {
+    "version": "0.9.0",
+    "news": [
+      { "text": "SATR działa też na telewizorach LG od 2021 roku. Telewizor zalogujesz, skanując kod QR w menu konta.", "on": ["android"] },
+      { "text": "SATR działa też na telewizorach LG od 2021 roku. Plik do instalacji jest na stronie, w ustawieniach profilu.", "on": ["windows"] },
+      { "text": "Pierwsza wersja na telewizory LG: lista streamów, oglądanie na całym ekranie i zmiana streamu strzałkami.", "on": ["webos"] },
+      { "text": "Po każdej aktualizacji zobaczysz w tym oknie, co się zmieniło.", "on": ["android", "windows"] }
+    ]
+  },
+  {
+    "version": "0.8.0",
+    "news": [
+      { "text": "Gdy wyjdziesz z aplikacji podczas oglądania, stream gra dalej w małym oknie.", "on": ["android"] }
+    ]
+  },
+  {
+    "version": "0.7.0",
+    "news": [
+      { "text": "Możesz nadawać obraz z kamery.", "on": ["android", "windows"] }
+    ]
+  }
+]

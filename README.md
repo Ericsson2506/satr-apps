@@ -48,7 +48,7 @@ Na Androidzie 8 i nowszym stream przechodzi do małego okna, gdy wyjdziesz z apl
 
 ## Nowe wydanie
 
-1. Podnieś `version` w `app/pubspec.yaml` i wyślij zmiany na `main`.
+1. Podnieś `version` w `app/pubspec.yaml` i `app/lib/version.dart`, dopisz nowości w `app/assets/whats_new.json` i wyślij zmiany na `main`. Aplikacje pokażą je raz po aktualizacji.
 2. Opublikuj wydanie z tagiem `v<wersja>`, na przykład `v0.4.0`. Pliki dołączą się same, gdy **Android**, **Windows** i **webOS** w **Actions** przejdą testy.
 3. Strona SATR od wersji 1.12.0 pobierze pliki sama w ciągu pół godziny, jeśli to repozytorium jest publiczne. Od razu zrobi to przycisk **Sprawdź teraz** w **Ustawienia → Profil → Aplikacje**. Na starszej stronie podmień tam pliki ręcznie.
 

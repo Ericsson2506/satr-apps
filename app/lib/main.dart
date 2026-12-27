@@ -11,6 +11,7 @@ import 'home_page.dart';
 import 'login_page.dart';
 import 'stream_window.dart';
 import 'theme.dart';
+import 'whats_new.dart';
 
 const _tokenKey = 'token';
 
@@ -32,6 +33,7 @@ Future<void> main(List<String> arguments) async {
       ),
     );
   }
+  await prepareNews(preferences, signedIn: token != null);
   runApp(
     SatrApp(
       preferences: preferences,

@@ -122,6 +122,17 @@ h1 { color: #ffffff; font-size: 60px; font-weight: 700; line-height: 1.15; }
 .primary { background: linear-gradient(90deg, #0b7285, #7048e8); color: #ffffff; }
 .version { color: #b0b0b0; font-size: 26px; }
 
+/* News */
+
+.news { display: flex; align-items: center; justify-content: space-between; height: 1080px; padding: 90px 140px; }
+.news-text { width: 1020px; }
+.news h2 { margin: 36px 0 12px; color: #ffffff; font-size: 36px; }
+.news ul { padding-left: 40px; }
+.news li { margin-bottom: 12px; }
+.news .button { margin: 40px 0 0; }
+.news-link { width: 420px; color: #b0b0b0; font-size: 28px; text-align: center; }
+.news-link .qr { height: 420px; margin-bottom: 28px; }
+
 /* Stream */
 
 .watch { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: #000000; }

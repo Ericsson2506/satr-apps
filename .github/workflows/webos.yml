@@ -3,7 +3,7 @@ name: webOS
 on:
   push:
     branches: [main]
-    paths: [webos/**, app/pubspec.yaml, app/smoke/site.js, app/smoke/browser-stream.js, .github/workflows/webos.yml]
+    paths: [webos/**, app/pubspec.yaml, app/assets/whats_new.json, app/smoke/site.js, app/smoke/browser-stream.js, .github/workflows/webos.yml]
   workflow_dispatch:
 
 permissions:
