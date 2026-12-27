@@ -21,16 +21,36 @@ class WatchPage extends StatefulWidget {
 
 class _WatchPageState extends State<WatchPage> {
   bool _fullScreen = false;
+  bool _canShrink = false;
 
   @override
   void initState() {
     super.initState();
     unawaited(WakelockPlus.enable());
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
+    smallPicture.addListener(_onSmallPicture);
+  }
+
+  void _onSmallPicture() {
+    // Android shows its bars again after the small window.
+    if (!smallPicture.value) unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
+    setState(() {});
+  }
+
+  Future<void> _onPicture(double? aspect) async {
+    final can = await setPicture(aspect);
+    if (mounted && can != _canShrink) setState(() => _canShrink = can);
+  }
+
+  Future<void> _shrink() async {
+    if (await shrinkPicture() || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Włącz obraz w obrazie dla SATR w ustawieniach Androida.')));
   }
 
   @override
   void dispose() {
+    smallPicture.removeListener(_onSmallPicture);
+    unawaited(setPicture(null));
     unawaited(WakelockPlus.disable());
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     unawaited(SystemChrome.setPreferredOrientations(const []));
@@ -44,6 +64,9 @@ class _WatchPageState extends State<WatchPage> {
       api: widget.api,
       stream: widget.stream,
       fullScreen: _fullScreen,
+      small: smallPicture.value,
+      onPicture: _onPicture,
+      onShrink: _canShrink ? _shrink : null,
       onFullScreen: () {
         setState(() => _fullScreen = !_fullScreen);
         unawaited(setFullScreen(_fullScreen));

@@ -45,6 +45,9 @@ fail() {
     exit 1
 }
 
+# The names are in the log of the server standing in for the site.
+requests() { grep -c "$1" site.log; }
+
 adb install -r app-release.apk
 # The tip about full screen would cover the app.
 adb shell settings put secure immersive_mode_confirmations confirmed
@@ -80,12 +83,48 @@ shot playing
 sleep 2
 adb exec-out screencap -p > later.png
 cmp -s playing.png later.png && fail 'the picture does not move'
+
+# Leaving the app moves the stream to a small window, without connecting again.
+# wait_for <seconds> <command...>
+wait_for() { local end=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -ge $end ] && return 1; sleep 1; done; }
+small() { adb shell dumpsys activity activities | grep -qiE 'windowingMode=pinned|mode=pinned'; }
+large() { ! small; }
+connections=$(requests 'POST /api/ome/token ')
 adb shell input keyevent KEYCODE_HOME
+wait_for 10 small || fail 'the stream did not move to a small window'
+sleep 7
+shot small
 sleep 2
+adb exec-out screencap -p > later.png
+cmp -s small.png later.png && fail 'the picture in the small window does not move'
+[ "$(requests 'POST /api/ome/token ')" = "$connections" ] || fail 'the small window connected again'
+# A locked phone plays nothing. The small window goes on after that.
+adb shell input keyevent KEYCODE_SLEEP
+sleep 5
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+reconnected() { [ "$(requests 'POST /api/ome/token ')" -gt "$connections" ]; }
+wait_for 20 reconnected || fail 'the stream did not come back after the phone was locked'
+sleep 5
+shot unlocked
 adb shell am start -n "$app/.MainActivity"
-sleep 8
+wait_for 10 large || fail 'the stream stayed in the small window'
+sleep 5
 [ "$(running)" = "$process" ] || fail 'the app closed after coming back to it'
 shot resumed
+# The button in the corner. The controls hide by themselves after 4 seconds, and the first tap shows them.
+for _ in 1 2 3; do
+    sleep 5
+    adb shell input tap 270 800
+    sleep 1
+    adb shell input tap 498 42
+    wait_for 5 small && break
+    shot button
+done
+small || fail 'the button does not open the small window'
+adb shell am start -n "$app/.MainActivity"
+wait_for 10 large || fail 'the stream stayed in the small window after the button'
+sleep 3
 adb shell input keyevent KEYCODE_BACK
 adb shell pm grant "$app" android.permission.CAMERA
 tap 'Konto' || fail 'no way back to the list'
@@ -94,9 +133,6 @@ sleep 6
 [ "$(running)" = "$process" ] || fail 'the app closed after opening the scanner'
 shot scanner
 adb shell input keyevent KEYCODE_BACK
-
-# The names are in the log of the server standing in for the site.
-requests() { grep -c "$1" site.log; }
 
 tap 'Udostępnij ekran' || fail 'no button for sharing'
 sleep 2
@@ -177,8 +213,6 @@ adb shell dumpsys activity services "$app" | grep -q ShareService && fail 'the n
 # Notices about streams, with the app swiped away and the phone asleep.
 notices() { adb shell dumpsys notification --noredact | grep -c "android.title=String ($1)"; }
 watches() { adb shell dumpsys activity services "$app" | grep -q NoticeService; }
-# wait_for <seconds> <command...>
-wait_for() { local end=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -ge $end ] && return 1; sleep 1; done; }
 told() { [ "$(notices "$1")" -gt 0 ]; }
 watches || fail 'nothing waits for streams'
 adb shell input keyevent KEYCODE_BACK

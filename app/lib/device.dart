@@ -40,6 +40,16 @@ Future<void> setWindowTitle(String title) => _call('setTitle', title);
 /// Whether a shared window is still open.
 Future<bool> windowExists(String id) async => await _call<bool>('windowExists', id) ?? true;
 
+/// Whether the stream is in a small window over other apps. Only phones have it.
+final smallPicture = ValueNotifier(false);
+
+/// Tells the phone the proportions of the stream that plays, so that leaving the app moves it to a small window. Null when nothing plays.
+/// Returns whether the phone has such a window.
+Future<bool> setPicture(double? aspect) async => !isComputer && (await _phone.invokeMethod<bool>('setPicture', aspect) ?? false);
+
+/// Moves the stream to the small window now. Returns false when the person has forbidden it in the settings of Android.
+Future<bool> shrinkPicture() async => await _phone.invokeMethod<bool>('shrinkPicture') ?? false;
+
 /// [onStop] ends the sharing from outside the app: the icon next to the clock, or the notification of a phone.
 /// [onHidden] follows the window of a computer, which stays open without being seen.
 /// [onOpen] gives the stream chosen in a notification of a phone.
@@ -47,6 +57,7 @@ void listenToDevice({required Future<void> Function() onStop, required void Func
     (isComputer ? _window : _phone).setMethodCallHandler((call) async {
       if (call.method == 'stopSharing') await onStop();
       if (call.method == 'hidden') onHidden(call.arguments == true);
+      if (call.method == 'smallPicture') smallPicture.value = call.arguments == true;
       if (call.method == 'openStream') onOpen(call.arguments as int);
     });
 

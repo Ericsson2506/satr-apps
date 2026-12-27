@@ -37,6 +37,10 @@ Aplikacje dają znać, gdy ktoś zaczyna lub kończy stream. Wyłącza się je w
 - **Android** czeka na streamy także przy zamkniętej aplikacji i po ponownym uruchomieniu telefonu. Wymaga strony w wersji 1.9.0 lub nowszej. Bez usług Google telefon musi mieć stałe, ciche powiadomienie, które można ukryć w ustawieniach Androida (kategoria „Czekanie na streamy”).
 - **Windows** powiadamia, dopóki SATR działa przy zegarze.
 
+## Obraz w obrazie
+
+Na Androidzie 8 i nowszym stream przechodzi do małego okna, gdy wyjdziesz z aplikacji podczas oglądania. Robi to też przycisk na górnym pasku streamu. Wyłącza się to w ustawieniach Androida: **Aplikacje → SATR → Obraz w obrazie**.
+
 ## Nowe wydanie
 
 1. Podnieś `version` w `app/pubspec.yaml` i wyślij zmiany na `main`.

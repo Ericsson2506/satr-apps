@@ -107,7 +107,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _resume();
-    if (!isComputer && (state == AppLifecycleState.resumed || state == AppLifecycleState.paused)) {
+    // "Inactive" also comes when the small window of a stream appears again after the phone was locked.
+    if (!isComputer && state != AppLifecycleState.hidden && state != AppLifecycleState.detached) {
       _hidden = state == AppLifecycleState.paused;
       _updatePresence();
     }

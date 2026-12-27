@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.media.projection.MediaProjection
 import android.net.Uri
 import android.os.Build
@@ -32,6 +33,7 @@ class MainActivity : FlutterActivity() {
     private var picture: ScreenPicture? = null
     private var filming = false
     private var wantedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    private val smallPicture by lazy { SmallPicture(this) }
     private val updater by lazy { Updater(this) }
 
     /** Android or the person ended the capture outside the app. */
@@ -59,6 +61,28 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         updater.close()
         super.onDestroy()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // After the phone was locked the small picture comes back without onResume, and Flutter would think that nothing is visible.
+        if (smallPicture.isShown) flutterEngine?.lifecycleChannel?.appIsInactive()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        smallPicture.onLeave()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        channel?.invokeMethod("smallPicture", isInPictureInPictureMode)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The picture is in another place after turning the phone.
+        window.decorView.post { smallPicture.update() }
     }
 
     /** A stream chosen in a notification while the app is open. */
@@ -128,6 +152,8 @@ class MainActivity : FlutterActivity() {
                 NoticeService.stop(this)
                 result.success(null)
             }
+            "setPicture" -> result.success(smallPicture.set(call.arguments as Double?))
+            "shrinkPicture" -> result.success(smallPicture.show())
             "installUpdate" -> updater.install(call.arguments as String, result)
             else -> result.notImplemented()
         }

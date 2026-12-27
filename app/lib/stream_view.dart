@@ -25,6 +25,9 @@ class StreamView extends StatefulWidget {
     this.onBack,
     this.onClose,
     this.onPopOut,
+    this.small = false,
+    this.onPicture,
+    this.onShrink,
   });
 
   final Api api;
@@ -41,6 +44,15 @@ class StreamView extends StatefulWidget {
   /// Moves the stream to a window of its own.
   final void Function(LiveStream stream, {required bool muted})? onPopOut;
 
+  /// In the small window of a phone there is only the picture. Android adds its own buttons.
+  final bool small;
+
+  /// Gives the proportions of the picture, or null when there is none.
+  final void Function(double? aspect)? onPicture;
+
+  /// Moves the stream to the small window of a phone.
+  final VoidCallback? onShrink;
+
   @override
   State<StreamView> createState() => _StreamViewState();
 }
@@ -55,12 +67,14 @@ class _StreamViewState extends State<StreamView> with WidgetsBindingObserver {
   List<Person>? _viewers;
   bool _showViewers = false;
   Timer? _viewersTimer;
+  double? _aspect;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _player.addListener(_onPlayer);
+    _player.renderer.addListener(_onPicture);
     unawaited(_player.start());
     _followViewers();
   }
@@ -89,9 +103,25 @@ class _StreamViewState extends State<StreamView> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _hide?.cancel();
     _player.removeListener(_onPlayer);
+    _player.renderer.removeListener(_onPicture);
     _player.dispose();
     _zoom.dispose();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(StreamView old) {
+    super.didUpdateWidget(old);
+    // The enlarged part was chosen for the whole screen.
+    if (widget.small && !old.small) _zoom.value = Matrix4.identity();
+  }
+
+  void _onPicture() {
+    final value = _player.renderer.value;
+    final aspect = _player.status == PlayerStatus.playing && value.width > 0 && value.height > 0 ? value.aspectRatio : null;
+    if (aspect == _aspect) return;
+    _aspect = aspect;
+    widget.onPicture?.call(aspect);
   }
 
   @override
@@ -99,8 +129,10 @@ class _StreamViewState extends State<StreamView> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused) {
       unawaited(_player.stop());
       _viewersTimer?.cancel();
+      _viewersTimer = null;
     }
-    if (state == AppLifecycleState.resumed) {
+    // The small window of a phone is visible, but never "resumed".
+    if (_viewersTimer == null && (state == AppLifecycleState.resumed || state == AppLifecycleState.inactive)) {
       unawaited(_player.start());
       _followViewers();
     }
@@ -108,6 +140,7 @@ class _StreamViewState extends State<StreamView> with WidgetsBindingObserver {
 
   void _onPlayer() {
     if (!mounted) return;
+    _onPicture();
     if (_player.status == PlayerStatus.signedOut) return widget.onSignedOut(notice: const SignedOutException().message);
     setState(() {});
     if (_player.status == PlayerStatus.playing && _hide == null) _showControls();
@@ -136,7 +169,7 @@ class _StreamViewState extends State<StreamView> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final playing = _player.status == PlayerStatus.playing;
-    final showControls = _controls || !playing;
+    final showControls = !widget.small && (_controls || !playing);
     return MouseRegion(
       cursor: showControls ? MouseCursor.defer : SystemMouseCursors.none,
       onHover: (event) {
@@ -153,7 +186,7 @@ class _StreamViewState extends State<StreamView> with WidgetsBindingObserver {
               onDoubleTap: isComputer ? _toggleFullScreen : () => _zoom.value = Matrix4.identity(),
               child: InteractiveViewer(transformationController: _zoom, maxScale: 6, child: RTCVideoView(_player.renderer)),
             ),
-            if (!playing) _Waiting(message: _player.message, onRetry: _player.status == PlayerStatus.waiting ? _player.retryNow : null),
+            if (!playing) _Waiting(small: widget.small, message: _player.message, onRetry: _player.status == PlayerStatus.waiting ? _player.retryNow : null),
             IgnorePointer(
               ignoring: !showControls,
               child: AnimatedOpacity(
@@ -162,7 +195,7 @@ class _StreamViewState extends State<StreamView> with WidgetsBindingObserver {
                 child: Align(alignment: Alignment.topCenter, child: _bar()),
               ),
             ),
-            if (playing && _viewers != null) ..._viewerWidgets(_viewers!),
+            if (playing && !widget.small && _viewers != null) ..._viewerWidgets(_viewers!),
           ],
         ),
       ),
@@ -282,6 +315,7 @@ class _StreamViewState extends State<StreamView> with WidgetsBindingObserver {
                   onPressed: _toggleFullScreen,
                   icon: Icon(widget.fullScreen ? Icons.fullscreen_exit : Icons.fullscreen),
                 ),
+                if (widget.onShrink != null) IconButton(tooltip: 'Obraz w obrazie', onPressed: widget.onShrink, icon: const Icon(Icons.picture_in_picture_alt)),
                 if (widget.onPopOut != null)
                   IconButton(
                     tooltip: 'W osobnym oknie',
@@ -299,27 +333,28 @@ class _StreamViewState extends State<StreamView> with WidgetsBindingObserver {
 }
 
 class _Waiting extends StatelessWidget {
-  const _Waiting({required this.message, required this.onRetry});
+  const _Waiting({required this.message, required this.onRetry, required this.small});
+  final bool small;
   final String message;
   final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.all(32),
+      padding: EdgeInsets.all(small ? 8 : 32),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const CircularProgressIndicator(color: Colors.white),
           if (message.isNotEmpty) ...[
-            const SizedBox(height: 20),
+            SizedBox(height: small ? 8 : 20),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white),
+              style: TextStyle(color: Colors.white, fontSize: small ? 11 : null),
             ),
           ],
-          if (onRetry != null) ...[
+          if (onRetry != null && !small) ...[
             const SizedBox(height: 8),
             TextButton(
               onPressed: onRetry,
