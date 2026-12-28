@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.12.0",
+    "news": [
+      { "text": "Lista osób online pokazuje, w co kto gra, a czerwona kropka, kto streamuje. Potrzebna jest strona w wersji 1.17.0.", "on": ["android", "windows"] },
+      { "text": "Aplikacja rozpoznaje Twoje gry i za Twoją zgodą pokazuje je innym. Brakującą grę dodasz w ustawieniach aplikacji.", "on": ["windows"] },
+      { "text": "Aplikacja uruchamia się razem z Windows i czeka przy zegarze. Jej ikona jest czerwona, gdy nadajesz.", "on": ["windows"] },
+      { "text": "W ustawieniach aplikacji wybierzesz skrót klawiszowy, który zaczyna i kończy udostępnianie ekranu.", "on": ["windows"] },
+      { "text": "Gdy stream zacina się przy wymagającej grze, zmień w ustawieniach priorytet podczas nadawania.", "on": ["windows"] },
+      { "text": "Włączysz też powiadomienia o grach innych i pytanie, czy udostępnić uruchomioną grę.", "on": ["windows"] },
+      { "text": "Masz OpenDeck albo HubDeck? Dodaj do niego przyciski SATR w ustawieniach aplikacji.", "on": ["windows"] },
+      { "text": "Na telewizorze nic się nie zmienia. Numer wersji jest wspólny dla wszystkich aplikacji.", "on": ["webos"] }
+    ]
+  },
+  {
     "version": "0.11.0",
     "news": [
       { "text": "Udostępniany obraz koduje karta graficzna, tak jak w OBS, więc procesor ma mniej pracy. Gdy karta nie może, robi to procesor.", "on": ["windows"] },
