@@ -37,6 +37,10 @@ Pasek chowa się, gdy oglądasz. Wraca, gdy dotkniesz myszą górnej krawędzi o
 
 Kliknij ikonę ekranu na pasku, wybierz ekran lub okno, rozdzielczość, płynność i jakość. Potrzebna jest rola streamera lub wyższa i strona w wersji 1.6.0 lub nowszej. Ponowne kliknięcie ikony pokazuje, ile klatek i danych naprawdę wychodzi.
 
+Obraz H.264 koduje karta graficzna, tak jak w OBS, więc gra ma więcej mocy procesora. Gdy karta jest zajęta albo zawiedzie, SATR sam przechodzi na procesor. Okno udostępniania pokazuje, co akurat koduje, a w Menedżerze zadań widać to na wykresie **Video Encode**. Zmienna środowiskowa `SATR_VIDEO_ENCODER=software` wyłącza kodowanie na karcie.
+
+Do tego SATR ma własną `libwebrtc.dll`, złożoną przez [windows/webrtc/build.ps1](windows/webrtc/build.ps1) z oficjalnych części. Bez niej aplikacja też się zbuduje, ale będzie kodować procesorem.
+
 Ikona SATR jest zawsze przy zegarze. Windows chowa nowe ikony pod strzałką `^`, skąd można ją przeciągnąć na pasek. Przycisk X tylko chowa okno, a udostępnianie trwa dalej. Prawy przycisk na ikonie pokazuje okno, kończy udostępnianie i zamyka SATR.
 
 ## Android: udostępnianie ekranu

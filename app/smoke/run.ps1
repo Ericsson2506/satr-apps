@@ -154,6 +154,8 @@ Start-Sleep 10
 $process.Refresh()
 Write-Host "CPU: $([math]::Round(($process.TotalProcessorTime - $before).TotalSeconds * 10)) % of one core, $env:NUMBER_OF_PROCESSORS cores"
 Assert-Running 'while sharing'
+# On the way that a graphics card takes, not the one of the processor.
+if (!($process.Modules | Where-Object ModuleName -eq 'mfh264enc.dll')) { throw 'FAILED: the encoder for graphics cards is not used' }
 $received = @(Get-Content $StreamLog | Select-String 'RECEIVED (\d+)x(\d+) (\d+) fps' | Select-Object -Last 8)
 $received | ForEach-Object { Write-Host $_.Line }
 if (!$received -or ($received | ForEach-Object { [int] $_.Matches[0].Groups[3].Value } | Measure-Object -Average).Average -lt 5) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the shared screen does not arrive' }
@@ -200,7 +202,7 @@ if (!$second.HasExited) { throw 'FAILED: the app is open twice' }
 if (![Native]::IsWindowVisible($window)) { throw 'FAILED: the window did not come back' }
 Open-Share
 Save-Screen 'sharing' | Out-Null
-Invoke-Click 606 471
+Invoke-Click 606 485
 Start-Sleep 3
 Save-Screen 'stopped' | Out-Null
 if (!(Select-String -Path $SiteLog -Pattern 'DELETE /api/streams/3' -Quiet)) { throw 'FAILED: the stream stayed on the list' }
@@ -287,7 +289,7 @@ foreach ($round in 1..3) {
     }
     Assert-Running 'with the camera on'
     # Nothing is drawn in a hidden window, so this is what the sending itself can do on a machine without a graphics card.
-    Invoke-Click 470 583
+    Invoke-Click 470 597
     Start-Sleep 1
     $process.Refresh()
     $process.CloseMainWindow() | Out-Null

@@ -84,6 +84,15 @@ void main() {
     expect(withOnly('VP9', vp8), isNot(vp8));
   });
 
+  test('asks for the Main profile only when the server does not offer it', () {
+    expect(
+      withMainProfile('a=fmtp:100 packetization-mode=1;profile-level-id=42e01f;level-asymmetry-allowed=1'),
+      'a=fmtp:100 packetization-mode=1;profile-level-id=4d0034;level-asymmetry-allowed=1',
+    );
+    const browser = 'a=fmtp:1 profile-level-id=42001f\r\na=fmtp:2 profile-level-id=4d001f';
+    expect(withMainProfile(browser), browser);
+  });
+
   test('the start value is added to H.264 only', () {
     expect(
       withStartBitrate('H264', 'a=rtpmap:98 VP8/90000\r\na=rtpmap:100 H264/90000\r\na=fmtp:100 packetization-mode=1\r\n', 7000),

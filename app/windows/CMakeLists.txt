@@ -87,6 +87,16 @@ if(PLUGIN_BUNDLED_LIBRARIES)
     COMPONENT Runtime)
 endif()
 
+# The same library as in flutter_webrtc, but it also encodes on the graphics card. Made by webrtc/build.ps1.
+# Without it the app works as before, on the processor alone.
+set(HARDWARE_WEBRTC "${CMAKE_CURRENT_SOURCE_DIR}/webrtc/out/libwebrtc.dll")
+if(EXISTS "${HARDWARE_WEBRTC}")
+  install(FILES "${HARDWARE_WEBRTC}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+  install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/webrtc/out/LICENSE.md" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" RENAME "libwebrtc-LICENSE.md" COMPONENT Runtime)
+else()
+  message(WARNING "webrtc/out/libwebrtc.dll is missing, so the app will not use the graphics card")
+endif()
+
 # The Visual C++ libraries, so the app starts on computers that do not have them.
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION "${INSTALL_BUNDLE_LIB_DIR}")
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_COMPONENT Runtime)

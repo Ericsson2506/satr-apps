@@ -750,6 +750,11 @@ class _ShareStatusState extends State<_ShareStatus> {
             Text(share.settings?.sourceName ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
             if (stats != null && share.state == ShareState.live)
               Text('${stats.width}×${stats.height}, ${stats.fps} kl./s, ${(stats.kbps / 1000).toStringAsFixed(1).replaceAll('.', ',')} Mb/s, ${stats.codec}'),
+            if (stats?.hardware case final hardware? when share.state == ShareState.live)
+              Text(
+                hardware ? (isComputer ? 'Obraz koduje karta graficzna' : 'Obraz koduje układ graficzny telefonu') : 'Obraz koduje procesor',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             if (hint.isNotEmpty) Text(hint, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             Text(
               isComputer

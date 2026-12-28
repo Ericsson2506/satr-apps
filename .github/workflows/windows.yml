@@ -3,7 +3,7 @@ name: Windows
 on:
   push:
     branches: [main]
-    paths: [app/**, '!app/windows/webrtc/**', .github/workflows/windows.yml]
+    paths: [app/**, .github/workflows/windows.yml]
   workflow_dispatch:
 
 permissions:
@@ -12,7 +12,7 @@ permissions:
 jobs:
   installer:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: app
@@ -24,6 +24,17 @@ jobs:
           git clone --quiet --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$env:RUNNER_TEMP\flutter"
           "$env:RUNNER_TEMP\flutter\bin" >> $env:GITHUB_PATH
       - run: flutter pub get --enforce-lockfile
+
+      # Takes minutes, so it is made again only when its files change.
+      - name: Find the WebRTC library made before
+        id: webrtc
+        uses: actions/cache@v5
+        with:
+          path: app/windows/webrtc/out
+          key: webrtc-${{ hashFiles('app/windows/webrtc/**') }}
+      - name: Build WebRTC with the encoder for graphics cards
+        if: steps.webrtc.outputs.cache-hit != 'true'
+        run: .\windows\webrtc\build.ps1
 
       - name: Build the app for the test
         run: flutter build windows --release --dart-define=SERVER=http://127.0.0.1:4004
@@ -49,6 +60,8 @@ jobs:
           Copy-Item smoke\browser-stream.js "$env:RUNNER_TEMP\stream"
           npm install --silent --prefix "$env:RUNNER_TEMP\stream" ws playwright-core
           $env:STREAM_HOST = '127.0.0.1'
+          # The machine has no graphics card, so the encoder of Windows stands in for one.
+          $env:SATR_VIDEO_ENCODER = 'test'
           # Stands in for the installer: writes down how it was started.
           $env:UPDATE_MARK = "$env:RUNNER_TEMP\update.txt"
           Set-Content "$env:RUNNER_TEMP\update.cs" 'class P { static void Main(string[] a) { System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("UPDATE_MARK"), string.Join(" ", a)); } }'
@@ -77,6 +90,7 @@ jobs:
           $folder = "$env:LOCALAPPDATA\Programs\SATR"
           Get-ChildItem $folder | Format-Table Name, Length
           foreach ($file in 'satr.exe', 'libwebrtc.dll', 'msvcp140.dll', 'vcruntime140_1.dll') { if (!(Test-Path "$folder\$file")) { throw "$file is missing" } }
+          if ((Get-FileHash "$folder\libwebrtc.dll").Hash -ne (Get-FileHash windows\webrtc\out\libwebrtc.dll).Hash) { throw 'The installer has another libwebrtc.dll' }
           $app = Start-Process "$folder\satr.exe" -PassThru
           Start-Sleep 6
           if ($app.HasExited) { throw "The installed app closed with code $($app.ExitCode)" }

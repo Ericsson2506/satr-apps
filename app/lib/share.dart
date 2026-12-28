@@ -110,6 +110,11 @@ String withStartBitrate(String codec, String sdp, int kbps) {
   return sdp;
 }
 
+/// Asks for the Main profile, which is sharper than the Baseline one the server proposes, and which every graphics card can make.
+/// Level 5.2 is enough for 4K at 60 frames. An offer that already has Main stays as it is.
+String withMainProfile(String sdp) =>
+    sdp.contains('profile-level-id=4d') ? sdp : sdp.replaceAll(RegExp('profile-level-id=42[0-9a-f]{4}', caseSensitive: false), 'profile-level-id=4d0034');
+
 /// Every device can play H.264, but some phones cannot make it. VP8 they all can.
 Future<String> _bestCodec() async {
   final codecs = (await getRtpSenderCapabilities('video')).codecs ?? const <RTCRtpCodecCapability>[];
@@ -118,7 +123,7 @@ Future<String> _bestCodec() async {
 
 /// What really goes to the server.
 class ShareStats {
-  const ShareStats({required this.width, required this.height, required this.fps, required this.kbps, required this.codec, required this.limitedBy});
+  const ShareStats({required this.width, required this.height, required this.fps, required this.kbps, required this.codec, required this.limitedBy, this.hardware});
   final int width;
   final int height;
   final int fps;
@@ -127,6 +132,9 @@ class ShareStats {
 
   /// "cpu" or "bandwidth" when the computer or the network is too slow, otherwise "none".
   final String limitedBy;
+
+  /// Whether the graphics card or the chip of the phone makes the picture. Null when it is not known.
+  final bool? hardware;
 }
 
 /// Like the one for watching, but other apps keep playing.
@@ -472,7 +480,8 @@ class LiveShare extends ChangeNotifier {
       final sdp = offer['sdp'] as Map<String, dynamic>;
       final media = _media!;
       final codec = _codec ??= await _bestCodec();
-      final video = withStartBitrate(codec, withOnly(codec, sdp['sdp'] as String), _maxBitrate() * 6 ~/ 10000);
+      final description = withOnly(codec, sdp['sdp'] as String);
+      final video = withStartBitrate(codec, isComputer ? withMainProfile(description) : description, _maxBitrate() * 6 ~/ 10000);
       await peer.setRemoteDescription(RTCSessionDescription(video, sdp['type'] as String));
       for (final track in [...media.getTracks(), ...?_sound?.getTracks()]) {
         await peer.addTrack(track, media);
@@ -583,6 +592,11 @@ class LiveShare extends ChangeNotifier {
           kbps: kbps,
           codec: _codec ?? '',
           limitedBy: '${report.values['qualityLimitationReason'] ?? 'none'}',
+          hardware: switch ('${report.values['powerEfficientEncoder']}') {
+            'true' || '1' => true,
+            'false' || '0' => false,
+            _ => null,
+          },
         );
       }
     }
