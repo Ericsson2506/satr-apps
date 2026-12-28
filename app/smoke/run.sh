@@ -3,6 +3,12 @@
 set -u
 app=pl.wnryba.satr
 
+# The connection to a busy emulator can break for a moment, which says nothing about the app.
+adb() {
+    timeout 60 "$(type -P adb)" wait-for-device < /dev/null
+    command adb "$@"
+}
+
 # Screenshots go to the log as small base64 pictures.
 shot() {
     adb exec-out screencap -p > "$1.png"
@@ -31,9 +37,8 @@ for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
     return 1
 }
 
-# The process of the app. The connection to a busy emulator can break for a moment, which says nothing about the app.
+# The process of the app.
 running() {
-    timeout 60 adb wait-for-device
     adb shell pidof "$app"
 }
 
