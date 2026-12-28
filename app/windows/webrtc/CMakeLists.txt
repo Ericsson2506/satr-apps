@@ -33,4 +33,6 @@ target_link_libraries(libwebrtc PRIVATE ${libraries})
 target_link_options(libwebrtc PRIVATE /OPT:REF /OPT:ICF)
 
 add_executable(encoder_test encoder_test.cc hardware_h264_encoder.cc video_factories.cc)
+target_compile_options(encoder_test PRIVATE /Z7)
+target_link_options(encoder_test PRIVATE /DEBUG)
 target_link_libraries(encoder_test PRIVATE ${libraries})

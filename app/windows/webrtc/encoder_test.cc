@@ -38,7 +38,6 @@ int failures = 0;
 
 void Check(bool good, const char* what) {
   std::printf("%s: %s\n", good ? "ok" : "FAILED", what);
-  std::fflush(stdout);
   if (!good) failures++;
 }
 
@@ -361,15 +360,18 @@ std::vector<satr::EncoderSource> Card(int stuck_after) {
 }
 
 std::unique_ptr<webrtc::VideoEncoder> WithFallback(const webrtc::Environment& env, std::vector<satr::EncoderSource> sources) {
-  _putenv_s("SATR_VIDEO_ENCODER", "software");
+  // The encoders use the factory for as long as they live.
+  static const auto factory = webrtc::CreateBuiltinVideoEncoderFactory();
   return webrtc::CreateVideoEncoderSoftwareFallbackWrapper(
-      env, webrtc::CreateBuiltinVideoEncoderFactory()->Create(env, webrtc::SdpVideoFormat("H264", {{"packetization-mode", "1"}, {"profile-level-id", "42e01f"}})),
+      env, factory->Create(env, webrtc::SdpVideoFormat("H264", {{"packetization-mode", "1"}, {"profile-level-id", "42e01f"}})),
       std::make_unique<satr::HardwareH264Encoder>(std::move(sources), webrtc::H264Profile::kProfileMain), false);
 }
 
 }  // namespace
 
 int main() {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  _putenv_s("SATR_VIDEO_ENCODER", "software");
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   MFStartup(MF_VERSION);
   const webrtc::Environment env = webrtc::EnvironmentFactory().Create();
@@ -406,6 +408,5 @@ int main() {
     Check(encoder->GetEncoderInfo().implementation_name.find("Busy") == std::string::npos, "the processor makes the pictures");
   }
   std::puts(failures ? "FAILED" : "PASSED");
-  std::fflush(stdout);
   return failures ? 1 : 0;
 }

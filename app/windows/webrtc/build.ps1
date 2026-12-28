@@ -42,7 +42,13 @@ cmd /c ($commands -join ' && ')
 if ($LASTEXITCODE) { throw 'The library was not built' }
 
 & "$work\build\encoder_test.exe"
-if ($LASTEXITCODE) { throw "The encoder does not work ($LASTEXITCODE)" }
+$code = $LASTEXITCODE
+if ($code) {
+    $debugger = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
+    # Below zero it crashed. Shows where.
+    if ($code -lt 0 -and (Test-Path $debugger)) { & $debugger -g -G -c '.lines;kb 40;q' "$work\build\encoder_test.exe" }
+    throw "The encoder does not work ($code)"
+}
 
 New-Item -ItemType Directory -Force "$folder\out" | Out-Null
 Copy-Item "$work\build\libwebrtc.dll", "$work\win-x64-release\LICENSE.md" "$folder\out"
