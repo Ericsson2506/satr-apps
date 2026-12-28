@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.11.0",
+    "news": [
+      { "text": "Udostępniany obraz koduje karta graficzna, tak jak w OBS, więc procesor ma mniej pracy. Gdy karta nie może, robi to procesor.", "on": ["windows"] },
+      { "text": "Okno udostępniania pokazuje, czy obraz koduje układ graficzny, czy procesor.", "on": ["android", "windows"] },
+      { "text": "Przed udostępnieniem ekranu lub kamery wybierzesz serwer.", "on": ["android", "windows"] },
+      { "text": "Na telewizorze nic się nie zmienia. Numer wersji jest wspólny dla wszystkich aplikacji.", "on": ["webos"] }
+    ]
+  },
+  {
     "version": "0.10.0",
     "news": [
       { "text": "Lista osób online i lista oglądających pokazują, na czym kto jest: na stronie, na telefonie, w aplikacji Windows czy na telewizorze.", "on": ["android", "windows"] },
