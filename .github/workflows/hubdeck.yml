@@ -52,18 +52,15 @@ jobs:
           # Stands in for the app: writes down how the button started it.
           $env:SATR_MARK = "$env:RUNNER_TEMP\satr.txt"
           $app = "$env:LOCALAPPDATA\Programs\SATR"
-          New-Item -ItemType Directory -Force $app, "$env:RUNNER_TEMP\tools", "$env:RUNNER_TEMP\deck\plugins" | Out-Null
+          New-Item -ItemType Directory -Force $app, "$env:RUNNER_TEMP\deck\plugins" | Out-Null
           Set-Content "$env:RUNNER_TEMP\satr.cs" 'class P { static void Main(string[] a) { System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("SATR_MARK"), string.Join(" ", a)); } }'
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$app\satr.exe" "$env:RUNNER_TEMP\satr.cs"
-          npm install --silent --prefix "$env:RUNNER_TEMP\tools" playwright-core
-          Copy-Item smoke\hubdeck.js "$env:RUNNER_TEMP\tools"
           Copy-Item -Recurse windows\opendeck\out\pl.wnryba.satr.sdPlugin "$env:RUNNER_TEMP\deck\plugins"
           $env:HUBDECK_AUTOMATION = "$env:RUNNER_TEMP\deck"
-          $env:HUBDECK_CDP_PORT = '9470'
           Start-Process $env:HUBDECK
-          node "$env:RUNNER_TEMP\tools\hubdeck.js" $env:HUBDECK_AUTOMATION 9470
+          node smoke\hubdeck.js $env:HUBDECK_AUTOMATION
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $started = Get-Content $env:SATR_MARK -ErrorAction SilentlyContinue
           if ($started -ne '--share --hidden') { throw "The button started the app with: $started" }
       - if: always()
-        run: Get-ChildItem "$env:RUNNER_TEMP\deck\logs", "$env:LOCALAPPDATA\dev.hubdeck.app\logs" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "== $($_.FullName)"; Get-Content $_.FullName -Tail 60 }
+        run: Get-ChildItem "$env:RUNNER_TEMP\deck\logs", "$env:LOCALAPPDATA\dev.hubdeck.app\logs" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "== $($_.FullName)"; Get-Content $_.FullName | Select-String 'satr|plugin' }
