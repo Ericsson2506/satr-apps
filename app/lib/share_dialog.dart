@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'camera.dart';
@@ -60,6 +61,7 @@ String _camera = isComputer ? '' : 'user';
 String _microphone = defaultMicrophone;
 int _cameraHeight = 1080;
 int _cameraFps = 30;
+int _server = anyServer;
 
 class _ShareSetup extends StatefulWidget {
   const _ShareSetup({required this.share, required this.account});
@@ -138,6 +140,7 @@ class _ShareSetupState extends State<_ShareSetup> {
           fps: _fps,
           quality: _quality,
           sound: _sound && _canShareSound,
+          serverId: _server,
         ),
         widget.account,
       ),
@@ -223,6 +226,7 @@ class _ShareSetupState extends State<_ShareSetup> {
                     options: {for (final quality in ShareQuality.values) quality: quality.label},
                     onChanged: (value) => setState(() => _quality = value),
                   ),
+                  ServerChoice(load: widget.share.servers),
                 ],
               ),
               const SizedBox(height: 8),
@@ -364,6 +368,7 @@ class _CameraSetupState extends State<_CameraSetup> with WidgetsBindingObserver 
           height: _cameraHeight,
           fps: _cameraFps,
           sound: media.getAudioTracks().isNotEmpty,
+          serverId: _server,
         ),
         widget.account,
         camera: media,
@@ -447,6 +452,7 @@ class _CameraSetupState extends State<_CameraSetup> with WidgetsBindingObserver 
                       _open();
                     },
                   ),
+                  ServerChoice(load: widget.share.servers),
                 ],
               ),
               if (!isComputer)
@@ -568,6 +574,56 @@ class _CameraPreviewState extends State<CameraPreview> {
       ),
     ),
   );
+}
+
+/// Chooses the server a stream goes to, and remembers it. Hidden when there is only one.
+class ServerChoice extends StatefulWidget {
+  const ServerChoice({super.key, required this.load});
+  final Future<List<ShareServer>> Function() load;
+
+  @override
+  State<ServerChoice> createState() => _ServerChoiceState();
+}
+
+class _ServerChoiceState extends State<ServerChoice> {
+  static const _key = 'share-server';
+  List<ShareServer> _servers = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final saved = (await SharedPreferences.getInstance()).getInt(_key) ?? anyServer;
+      // Counts also when the person starts before the list comes.
+      _server = saved;
+      final servers = await widget.load();
+      if (!mounted) return;
+      setState(() {
+        _servers = servers;
+        // The chosen one may have been removed since.
+        _server = servers.any((server) => server.id == saved) ? saved : anyServer;
+      });
+    } on ApiException {
+      // The sharing itself tells what is wrong.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _servers.length < 2
+      ? const SizedBox.shrink()
+      : _Choice(
+          label: 'Serwer',
+          value: _server,
+          options: {anyServer: 'Automatycznie', for (final server in _servers) server.id: server.name},
+          onChanged: (value) {
+            _server = value;
+            unawaited(SharedPreferences.getInstance().then((preferences) => preferences.setInt(_key, value)));
+          },
+        );
 }
 
 class _Choice<T> extends StatelessWidget {

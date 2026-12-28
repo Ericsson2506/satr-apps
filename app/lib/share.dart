@@ -42,6 +42,7 @@ class ShareSettings {
     this.fps = 60,
     this.quality = ShareQuality.normal,
     this.sound = true,
+    this.serverId = anyServer,
   });
 
   final ShareKind kind;
@@ -53,6 +54,9 @@ class ShareSettings {
   final int fps;
   final ShareQuality quality;
   final bool sound;
+
+  /// The server the person chose. After a break the sharing goes back to the same one.
+  final int serverId;
 }
 
 /// How much data the picture needs, in bits per second.
@@ -374,11 +378,15 @@ class LiveShare extends ChangeNotifier {
     }
   }
 
-  /// Tries every server and way through the network. Returns the address of the stream, or null when sharing was stopped.
+  Future<List<ShareServer>> servers() => _api.servers();
+
+  /// Tries every way through the network, to the chosen server or to all of them. Returns the address of the stream, or null when sharing was stopped.
   Future<String?> _publish(int run) async {
-    final servers = await _api.servers();
-    if (servers.isEmpty) throw const ApiException('Nie ma jeszcze żadnego serwera. Administrator może go dodać w ustawieniach strony.');
-    for (final server in servers) {
+    final available = await servers();
+    if (available.isEmpty) throw const ApiException('Nie ma jeszcze żadnego serwera. Administrator może go dodać w ustawieniach strony.');
+    final chosen = serversToTry(available, settings!.serverId);
+    if (chosen.isEmpty) throw const ApiException('Wybranego serwera nie ma już na liście. Wybierz inny.');
+    for (final server in chosen) {
       for (final transport in _transports) {
         // A new key each time: the server may still hold the previous attempt.
         final random = Random.secure();
@@ -392,7 +400,7 @@ class LiveShare extends ChangeNotifier {
           throw const ApiException('Ta strona nie przyjmuje jeszcze obrazu z kamery. Potrzebna jest wersja 1.10.0.');
         }
         if (run != _run) return null;
-        final url = '$server/app/$key';
+        final url = '${server.address}/app/$key';
         try {
           await _connect(run, url, token, transport);
           return url;
@@ -403,6 +411,7 @@ class LiveShare extends ChangeNotifier {
         }
       }
     }
+    if (chosen.length < available.length) throw ApiException('Nie udało się połączyć z serwerem „${chosen.first.name}”. Wybierz inny serwer albo „Automatycznie”.');
     throw const ApiException('Nie udało się połączyć z serwerem streamów. Spróbuj ponownie za chwilę.');
   }
 

@@ -12,6 +12,7 @@ import 'package:satr/login_page.dart';
 import 'package:satr/notices.dart';
 import 'package:satr/ome_player.dart';
 import 'package:satr/share.dart';
+import 'package:satr/share_dialog.dart';
 import 'package:satr/stream_grid.dart';
 import 'package:satr/stream_window.dart';
 import 'package:satr/tv_scanner_page.dart';
@@ -128,6 +129,45 @@ void main() {
     expect(serverAddress(server, secureSite: false), 'wss://ome.example:3334');
     expect(serverAddress({...server, 'port_wss': 0}, secureSite: false), 'ws://ome.example:3333');
     expect(serverAddress({...server, 'port_wss': null}, secureSite: true), 'wss://ome.example:3333');
+  });
+
+  test('a stream goes to the chosen server, or to any', () async {
+    final servers = await apiWith({
+      '/api/ome/servers': [
+        {'id': 1, 'name': 'Oracle', 'ip': 'a.example', 'port_ws': 3333, 'port_wss': 3334},
+        {'id': 4, 'name': 'Dom', 'ip': 'b.example', 'port_ws': 3333, 'port_wss': 0},
+      ],
+    }).servers();
+    expect([for (final server in serversToTry(servers, 4)) server.address], ['wss://b.example:3333']);
+    expect(serversToTry(servers, anyServer).length, 2);
+    expect(serversToTry(servers, 9), isEmpty);
+    expect(serversToTry([servers.first], 9).single.name, 'Oracle');
+  });
+
+  testWidgets('the server is chosen only when there are more, and remembered', (tester) async {
+    SharedPreferences.setMockInitialValues({'share-server': 4});
+    const servers = [ShareServer(id: 1, name: 'Oracle', address: 'a'), ShareServer(id: 4, name: 'Dom', address: 'b')];
+    Future<void> show(List<ShareServer> list) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ServerChoice(key: UniqueKey(), load: () async => list),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show([servers.first]);
+    expect(find.text('Serwer'), findsNothing);
+
+    await show(servers);
+    expect(find.widgetWithText(TextField, 'Dom'), findsOneWidget);
+    await tester.tap(find.byType(DropdownMenu<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Oracle').last);
+    await tester.pumpAndSettle();
+    expect((await SharedPreferences.getInstance()).getInt('share-server'), 1);
   });
 
   test('a window for one stream starts from its arguments', () {

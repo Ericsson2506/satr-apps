@@ -267,9 +267,9 @@ class Api {
     return json['token'] as String;
   }
 
-  /// The addresses to send a stream to, such as wss://example.com:3334.
-  Future<List<String>> servers() async => [
-    for (final json in await _send('GET', '/api/ome/servers') as List) serverAddress(json as Map<String, dynamic>, secureSite: _server.scheme == 'https'),
+  /// The servers a stream can be sent to.
+  Future<List<ShareServer>> servers() async => [
+    for (final json in await _send('GET', '/api/ome/servers') as List) ShareServer.fromJson(json as Map<String, dynamic>, secureSite: _server.scheme == 'https'),
   ];
 
   Future<String> publishToken(String streamKey) async {
@@ -329,6 +329,29 @@ class Api {
 
   Future<void> removeStream(int id) => _send('DELETE', '/api/streams/$id');
 }
+
+class ShareServer {
+  const ShareServer({required this.id, required this.name, required this.address});
+
+  ShareServer.fromJson(Map<String, dynamic> json, {required bool secureSite})
+    : this(
+        id: (json['id'] as num).toInt(),
+        name: json['name'] as String? ?? '',
+        address: serverAddress(json, secureSite: secureSite),
+      );
+
+  final int id;
+  final String name;
+
+  /// Such as wss://example.com:3334.
+  final String address;
+}
+
+/// Stands for the first server that works.
+const anyServer = 0;
+
+/// The servers to try. With one server left there is nothing to choose, so an old choice does not count.
+List<ShareServer> serversToTry(List<ShareServer> servers, int chosen) => chosen == anyServer || servers.length < 2 ? servers : [...servers.where((server) => server.id == chosen)];
 
 String serverAddress(Map<String, dynamic> json, {required bool secureSite}) {
   final securePort = (json['port_wss'] as num?)?.toInt() ?? 0;
