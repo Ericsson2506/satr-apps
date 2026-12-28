@@ -28,7 +28,7 @@ set(libraries "${WEBRTC}/lib/webrtc.lib"
 
 file(GLOB sources "${WRAPPER}/src/*.cc" "${WRAPPER}/src/base/*.cc" "${WRAPPER}/src/internal/*.cc" "${WRAPPER}/src/win/wmf_h265_*.cc")
 list(FILTER sources EXCLUDE REGEX "jpeg_util|custom_audio_transport")
-add_library(libwebrtc SHARED ${sources} hardware_h264_encoder.cc video_factories.cc jpeg.cc)
+add_library(libwebrtc SHARED ${sources} "${WEBRTC}/field_trials.cc" "${WEBRTC}/media_constraints.cc" hardware_h264_encoder.cc video_factories.cc jpeg.cc)
 target_link_libraries(libwebrtc PRIVATE ${libraries})
 target_link_options(libwebrtc PRIVATE /OPT:REF /OPT:ICF)
 

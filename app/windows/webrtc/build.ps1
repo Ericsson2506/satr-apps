@@ -23,6 +23,15 @@ if (!(Test-Path $wrapper)) {
     if ($LASTEXITCODE) { throw 'The wrapper was not changed' }
 }
 
+# Two small files that LiveKit leaves out of its library.
+foreach ($source in @(
+        @('api/field_trials.cc', '939234EE027657B885E2827291126BA05873E9D5679E3A8D5892C54DE9FE0441'),
+        @('sdk/media_constraints.cc', 'F7372DFF808CDB0161D8217A5EA22326FF133D84FBEB4CA614D42CFA75442628'))) {
+    $file = "$work\win-x64-release\$(Split-Path $source[0] -Leaf)"
+    Invoke-WebRequest "https://raw.githubusercontent.com/webrtc-sdk/webrtc/02b23792db1a0b33902ef2a9fa6707c9b01e5966/$($source[0])" -OutFile $file
+    if ((Get-FileHash $file).Hash -ne $source[1]) { throw "$($source[0]) is not the expected one" }
+}
+
 $studio = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
 $commands = @(
     "call `"$studio\VC\Auxiliary\Build\vcvars64.bat`"",
@@ -33,7 +42,7 @@ cmd /c ($commands -join ' && ')
 if ($LASTEXITCODE) { throw 'The library was not built' }
 
 & "$work\build\encoder_test.exe"
-if ($LASTEXITCODE) { throw 'The encoder does not work' }
+if ($LASTEXITCODE) { throw "The encoder does not work ($LASTEXITCODE)" }
 
 New-Item -ItemType Directory -Force "$folder\out" | Out-Null
 Copy-Item "$work\build\libwebrtc.dll", "$work\win-x64-release\LICENSE.md" "$folder\out"
