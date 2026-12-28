@@ -40,7 +40,32 @@ Aplikacje do oglądania streamów z [SATR](https://github.com/Ericsson2506/satr-
 Aplikacje dają znać, gdy ktoś zaczyna lub kończy stream. Wyłącza się je w menu konta.
 
 - **Android** czeka na streamy także przy zamkniętej aplikacji i po ponownym uruchomieniu telefonu. Wymaga strony w wersji 1.9.0 lub nowszej. Bez usług Google telefon musi mieć stałe, ciche powiadomienie, które można ukryć w ustawieniach Androida (kategoria „Czekanie na streamy”).
-- **Windows** powiadamia, dopóki SATR działa przy zegarze.
+- **Windows** powiadamia, dopóki SATR działa przy zegarze, i uruchamia się razem z systemem. W ustawieniach aplikacji można to wyłączyć, a włączyć powiadomienia o grach innych osób.
+
+## Gry
+
+Aplikacja Windows rozpoznaje gry ze Steam, Epic Games i GOG oraz kilkadziesiąt innych znanych tytułów, a przy osobie na liście online pokazuje nazwę gry. Wymaga strony w wersji 1.17.0 lub nowszej.
+
+- Przy pierwszej grze pyta, czy pokazywać ją innym. Bez zgody niczego nie wysyła.
+- Na stronę trafia tylko klucz gry (numer w sklepie albo nazwa pliku), jej nazwa i czas gry. O innych programach aplikacja nikomu nie mówi.
+- Brakującą grę dodasz w **Konto → Ustawienia aplikacji → Dodaj grę**. Inni zobaczą Twoją nazwę. Żeby grę rozpoznawały aplikacje wszystkich, administrator zatwierdza ją na stronie w **Ustawienia → Gry**.
+
+## Udostępnianie jednym przyciskiem
+
+Na Windowsie udostępnianie ekranu zaczyna i kończy skrót klawiszowy z ustawień aplikacji, menu ikony przy zegarze albo polecenie:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\SATR\satr.exe" --share
+```
+
+`--share-camera` robi to samo z kamerą. Aplikacja używa ostatnio wybranego ekranu, kamery, jakości i serwera.
+
+### OpenDeck
+
+Wtyczka do [OpenDeck](https://github.com/nekename/OpenDeck) ma przyciski **Ekran**, **Kamera** i **Online**. Pierwsze dwa są czerwone, gdy nadajesz, a trzeci pokazuje liczbę osób i streamów. Plik instaluje się razem z aplikacją:
+
+1. W aplikacji otwórz **Konto → Ustawienia aplikacji → OpenDeck** i kliknij **Pokaż plik**.
+2. W OpenDeck wybierz **Plugins → Install from file** i wskaż ten plik.
 
 ## Wybór serwera
 
