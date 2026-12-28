@@ -247,6 +247,8 @@ class Viewer : public webrtc::EncodedImageCallback, public webrtc::DecodedImageC
     return Result(Result::OK, image.RtpTimestamp());
   }
 
+  void OnFrameDropped(uint32_t, int, bool) override {}
+
   int32_t Decoded(webrtc::VideoFrame& frame) override {
     decoded++;
     // Each picture has its own brightness, taken from its time.

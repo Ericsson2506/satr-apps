@@ -15,7 +15,8 @@ file(STRINGS "${WEBRTC}/webrtc.ninja" line REGEX "^defines = " LIMIT_COUNT 1)
 string(REGEX MATCHALL "-D[A-Za-z0-9_]+(=[^ \"]+)?" definitions "${line}")
 list(FILTER definitions EXCLUDE REGEX "CR_CLANG_REVISION")
 add_compile_options(${definitions} /GR- /bigobj /clang:-w)
-add_compile_definitions(USE_LIBYUV LIB_WEBRTC_API_EXPORTS LIB_WEBRTC_API_DLL RTC_DESKTOP_DEVICE)
+# Windows machines on GitHub have a newer C++ library than their Clang expects.
+add_compile_definitions(_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH USE_LIBYUV LIB_WEBRTC_API_EXPORTS LIB_WEBRTC_API_DLL RTC_DESKTOP_DEVICE)
 
 include_directories(
   "${CMAKE_CURRENT_SOURCE_DIR}" "${WRAPPER}" "${WRAPPER}/include" "${WRAPPER}/src"
@@ -26,7 +27,7 @@ set(libraries "${WEBRTC}/lib/webrtc.lib"
   mf mfplat mfuuid windowscodecs runtimeobject bcrypt)
 
 file(GLOB sources "${WRAPPER}/src/*.cc" "${WRAPPER}/src/base/*.cc" "${WRAPPER}/src/internal/*.cc" "${WRAPPER}/src/win/wmf_h265_*.cc")
-list(FILTER sources EXCLUDE REGEX "jpeg_util")
+list(FILTER sources EXCLUDE REGEX "jpeg_util|custom_audio_transport")
 add_library(libwebrtc SHARED ${sources} hardware_h264_encoder.cc video_factories.cc jpeg.cc)
 target_link_libraries(libwebrtc PRIVATE ${libraries})
 target_link_options(libwebrtc PRIVATE /OPT:REF /OPT:ICF)

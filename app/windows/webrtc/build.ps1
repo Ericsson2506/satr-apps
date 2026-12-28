@@ -19,13 +19,15 @@ if (!(Test-Path $wrapper)) {
     git -C $wrapper fetch --quiet --depth 1 https://github.com/webrtc-sdk/libwebrtc 584149477d9c9232fc4ea47229d88a69e8201d10
     if ($LASTEXITCODE) { throw 'The wrapper was not downloaded' }
     git -C $wrapper checkout --quiet FETCH_HEAD
+    git -C $wrapper apply --ignore-whitespace "$folder\wrapper.patch"
+    if ($LASTEXITCODE) { throw 'The wrapper was not changed' }
 }
 
 $studio = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
 $commands = @(
     "call `"$studio\VC\Auxiliary\Build\vcvars64.bat`"",
     "cmake -S `"$folder`" -B `"$work\build`" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang-cl -DWEBRTC=`"$($work -replace '\\', '/')/win-x64-release`" -DWRAPPER=`"$($wrapper -replace '\\', '/')`"",
-    "cmake --build `"$work\build`" -- -k 0"
+    "cmake --build `"$work\build`" -- -k 12"
 )
 cmd /c ($commands -join ' && ')
 if ($LASTEXITCODE) { throw 'The library was not built' }

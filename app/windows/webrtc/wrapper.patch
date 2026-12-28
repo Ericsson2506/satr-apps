@@ -1,0 +1,25 @@
+diff --git a/src/internal/local_audio_track.h b/src/internal/local_audio_track.h
+index 37fcca0..bf8da3d 100644
+--- a/src/internal/local_audio_track.h
++++ b/src/internal/local_audio_track.h
+@@ -21,6 +21,7 @@ class LocalAudioSource : public Notifier<AudioSourceInterface>, AudioSender {
+ 
+   SourceState state() const override { return kLive; }
+   bool remote() const override { return false; }
++  bool is_external_source() const override { return audio_transport_ == nullptr; }
+ 
+   const webrtc::AudioOptions options() const override { return options_; }
+ 
+diff --git a/src/rtc_peerconnection_factory_impl.cc b/src/rtc_peerconnection_factory_impl.cc
+index cf524b6..54e3f7c 100644
+--- a/src/rtc_peerconnection_factory_impl.cc
++++ b/src/rtc_peerconnection_factory_impl.cc
+@@ -115,7 +115,7 @@ bool RTCPeerConnectionFactoryImpl::Initialize() {
+         // build its environment from the deprecated global field trial
+         // string instead, so everything set through InitFieldTrials() is
+         // silently ignored.
+-        CopyGlobalFieldTrials(), audio_transport_factory_);
++        CopyGlobalFieldTrials());
+   }
+ 
+   if (!rtc_peerconnection_factory_.get()) {
