@@ -67,12 +67,34 @@ class EncoderFactory : public webrtc::VideoEncoderFactory {
   std::vector<satr::EncoderSource> hardware_;
 };
 
+// The template takes only a format that is the same to the letter, but a server may name another level or more parameters.
+class DecoderFactory : public webrtc::VideoDecoderFactory {
+ public:
+  std::vector<webrtc::SdpVideoFormat> GetSupportedFormats() const override { return software_.GetSupportedFormats(); }
+
+  CodecSupport QueryCodecSupport(const webrtc::SdpVideoFormat& format, bool reference_scaling,
+                                 std::optional<webrtc::Resolution> resolution) const override {
+    return software_.QueryCodecSupport(Known(format), reference_scaling, resolution);
+  }
+
+  std::unique_ptr<webrtc::VideoDecoder> Create(const webrtc::Environment& env, const webrtc::SdpVideoFormat& format) override {
+    return software_.Create(env, Known(format));
+  }
+
+ private:
+  webrtc::SdpVideoFormat Known(const webrtc::SdpVideoFormat& format) const {
+    return webrtc::FuzzyMatchSdpVideoFormat(software_.GetSupportedFormats(), format).value_or(format);
+  }
+
+  SoftwareDecoders software_;
+};
+
 }  // namespace
 
 namespace webrtc {
 
 std::unique_ptr<VideoEncoderFactory> CreateBuiltinVideoEncoderFactory() { return std::make_unique<EncoderFactory>(); }
 
-std::unique_ptr<VideoDecoderFactory> CreateBuiltinVideoDecoderFactory() { return std::make_unique<SoftwareDecoders>(); }
+std::unique_ptr<VideoDecoderFactory> CreateBuiltinVideoDecoderFactory() { return std::make_unique<DecoderFactory>(); }
 
 }  // namespace webrtc

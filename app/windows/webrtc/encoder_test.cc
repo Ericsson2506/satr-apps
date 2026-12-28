@@ -35,6 +35,8 @@ using Microsoft::WRL::RuntimeClassFlags;
 namespace {
 
 const webrtc::SdpVideoFormat kFormat("H264", {{"packetization-mode", "1"}, {"profile-level-id", "42e01f"}});
+// As the app gets it from a server: another profile, another level, and more parameters.
+const webrtc::SdpVideoFormat kOther("H264", {{"level-asymmetry-allowed", "1"}, {"packetization-mode", "1"}, {"profile-level-id", "4d0034"}, {"x-google-start-bitrate", "7000"}});
 int failures = 0;
 
 void Check(bool good, const char* what) {
@@ -378,6 +380,17 @@ int main() {
   const webrtc::Environment env = webrtc::EnvironmentFactory().Create();
   for (const auto& source : satr::FindEncoders(true)) std::printf("Found: %s\n", source.name.c_str());
 
+  std::puts("-- Formats");
+  {
+    const auto encoders = webrtc::CreateBuiltinVideoEncoderFactory();
+    const auto decoders = webrtc::CreateBuiltinVideoDecoderFactory();
+    Check(encoders->Create(env, kFormat) && encoders->Create(env, kOther), "H.264 can be sent whatever the profile");
+    Check(decoders->Create(env, kFormat) && decoders->Create(env, kOther), "H.264 can be shown whatever the profile");
+    for (const char* name : {"VP8", "VP9", "AV1"}) {
+      Check(encoders->Create(env, webrtc::SdpVideoFormat(name)) && decoders->Create(env, webrtc::SdpVideoFormat(name)), name);
+    }
+  }
+  if (failures) return 1;
   std::puts("-- A card");
   {
     satr::HardwareH264Encoder encoder(Card(0), webrtc::H264Profile::kProfileMain);
