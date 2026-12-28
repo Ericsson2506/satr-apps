@@ -34,6 +34,7 @@ using Microsoft::WRL::RuntimeClassFlags;
 
 namespace {
 
+const webrtc::SdpVideoFormat kFormat("H264", {{"packetization-mode", "1"}, {"profile-level-id", "42e01f"}});
 int failures = 0;
 
 void Check(bool good, const char* what) {
@@ -215,7 +216,7 @@ class FakeCard : public RuntimeClass<RuntimeClassFlags<ClassicCom>, IMFTransform
 class Viewer : public webrtc::EncodedImageCallback, public webrtc::DecodedImageCallback {
  public:
   Viewer(const webrtc::Environment& env, int width, int height)
-      : decoder_(webrtc::CreateBuiltinVideoDecoderFactory()->Create(env, webrtc::SdpVideoFormat("H264"))) {
+      : decoder_(webrtc::CreateBuiltinVideoDecoderFactory()->Create(env, kFormat)) {
     webrtc::VideoDecoder::Settings settings;
     settings.set_codec_type(webrtc::kVideoCodecH264);
     settings.set_max_render_resolution({width, height});
@@ -363,7 +364,7 @@ std::unique_ptr<webrtc::VideoEncoder> WithFallback(const webrtc::Environment& en
   // The encoders use the factory for as long as they live.
   static const auto factory = webrtc::CreateBuiltinVideoEncoderFactory();
   return webrtc::CreateVideoEncoderSoftwareFallbackWrapper(
-      env, factory->Create(env, webrtc::SdpVideoFormat("H264", {{"packetization-mode", "1"}, {"profile-level-id", "42e01f"}})),
+      env, factory->Create(env, kFormat),
       std::make_unique<satr::HardwareH264Encoder>(std::move(sources), webrtc::H264Profile::kProfileMain), false);
 }
 
