@@ -3,7 +3,7 @@ name: Android
 on:
   push:
     branches: [main]
-    paths: [app/**, .github/workflows/android.yml]
+    paths: [app/**, '!app/windows/webrtc/**', .github/workflows/android.yml]
   workflow_dispatch:
 
 permissions:
