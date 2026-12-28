@@ -29,6 +29,8 @@ Name: "pl"; MessagesFile: "compiler:Languages\Polish.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+; Offered only to those who have OpenDeck. The settings of the app can add and remove the buttons later.
+Name: "opendeck"; Description: "Dodaj przyciski SATR do OpenDeck"; GroupDescription: "OpenDeck:"; Flags: unchecked; Check: HasOpenDeck
 
 [InstallDelete]
 ; Files of the previous version that the new one may not have.
@@ -36,6 +38,15 @@ Type: filesandordirs; Name: "{app}\data"
 
 [Files]
 Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+; Not in an update, because the app keeps the buttons new by itself, and the person may have removed them.
+Source: "..\build\windows\x64\runner\Release\opendeck\*"; DestDir: "{userappdata}\opendeck\plugins"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: opendeck; Check: not StartAgain
+
+[UninstallRun]
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM satr-opendeck.exe"; Flags: runhidden; RunOnceId: "opendeck"
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{userappdata}\opendeck\plugins\pl.wnryba.satr.sdPlugin"
 
 [Registry]
 ; The app itself writes that it starts with Windows. This only takes it back when the app is removed.
@@ -51,6 +62,11 @@ Filename: "{app}\satr.exe"; Description: "{cm:LaunchProgram,SATR}"; Flags: nowai
 Filename: "{app}\satr.exe"; Flags: nowait skipifnotsilent; Check: StartAgain
 
 [Code]
+function HasOpenDeck: Boolean;
+begin
+  Result := DirExists(ExpandConstant('{userappdata}\opendeck'));
+end;
+
 function StartAgain: Boolean;
 begin
   Result := ExpandConstant('{param:relaunch|0}') = '1';

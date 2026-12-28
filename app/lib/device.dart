@@ -83,11 +83,6 @@ Future<bool> setPriority(int level) async => await _call<bool>('setPriority', le
 /// Takes the key also when another program is in front. A [key] of 0 gives it back. Returns false when another program has it.
 Future<bool> registerHotkey({required int key, required int modifiers}) async => await _call<bool>('setHotkey', {'key': key, 'modifiers': modifiers}) ?? false;
 
-/// The file with the plugin for OpenDeck, which is installed with the app.
-final openDeckPlugin = File('${File(Platform.resolvedExecutable).parent.path}\\pl.wnryba.satr.streamDeckPlugin');
-
-Future<void> showInExplorer(File file) => Process.start('explorer.exe', ['/select,', file.path], mode: ProcessStartMode.detached);
-
 /// Brings the window back when it was hidden.
 Future<void> showWindow() => _call('showWindow');
 

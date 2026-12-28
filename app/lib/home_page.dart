@@ -8,6 +8,7 @@ import 'api.dart';
 import 'device.dart';
 import 'games.dart';
 import 'notices.dart';
+import 'opendeck.dart';
 import 'presence.dart';
 import 'settings.dart';
 import 'settings_page.dart';
@@ -582,7 +583,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ListTile(
                 leading: const Icon(Icons.settings_outlined),
                 title: const Text('Ustawienia aplikacji'),
-                subtitle: const Text('Gry, powiadomienia, skrót klawiszowy, OpenDeck'),
+                subtitle: const Text('Gry, powiadomienia, skrót klawiszowy'),
                 onTap: () {
                   Navigator.of(context).pop();
                   _openSettings();
@@ -633,6 +634,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             settings: settings,
             games: games,
             sharing: () => _share.isActive,
+            openDeck: OpenDeckPlugin.ofApp(),
             streamNotices: _notices ?? true,
             onStreamNotices: (on) {
               _notices = on;

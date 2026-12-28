@@ -345,14 +345,15 @@ Start-Sleep 3
 Assert-Priority 'Normal'
 
 # So does a button of OpenDeck.
-$deck = Join-Path (Split-Path $App) 'pl.wnryba.satr.streamDeckPlugin'
-Expand-Archive -Force $(Copy-Item $deck "$Tools\deck.zip" -PassThru) "$Tools\deck"
-& node "$Tools\opendeck.js" "$Tools\deck\pl.wnryba.satr.sdPlugin\satr-opendeck.exe" | Tee-Object -Variable deckLog | ForEach-Object { Write-Host $_ }
+& node "$Tools\opendeck.js" "$(Split-Path $App)\opendeck\pl.wnryba.satr.sdPlugin\satr-opendeck.exe" | Tee-Object -Variable deckLog | ForEach-Object { Write-Host $_ }
 if (!($deckLog -contains 'DECK PASSED') -or !($deckLog -contains 'DECK CLOSED')) { throw 'FAILED: the buttons do not follow the app' }
 if ((Get-Count 'POST /api/streams') -ne $started + 2 -or !(Wait-Request 'DELETE /api/streams/3' ($ended + 2) 10)) { throw 'FAILED: the button did not start and end the sharing' }
 
 Invoke-TrayMenu 3 3 'menu-idle'
 if (!$process.WaitForExit(20000)) { throw 'FAILED: the app did not close' }
+
+# With OpenDeck on the computer, the settings offer the buttons.
+New-Item -ItemType Directory -Force "$env:APPDATA\opendeck" | Out-Null
 
 # Started by Windows, it stays hidden. Nobody sees the game before the person agrees.
 Set-Content "$settings\shared_preferences.json" '{"flutter.token":"key","flutter.startsWithWindows":true,"flutter.seenVersion":"99.0.0"}' -Encoding ascii
@@ -385,6 +386,10 @@ Save-Screen 'account' | Out-Null
 Invoke-Click 500 620
 Start-Sleep 3
 Save-Screen 'settings' | Out-Null
+[Native]::SetCursorPos(500, 500) | Out-Null
+foreach ($i in 1..20) { [Native]::mouse_event(0x800, 0, 0, 4294967056, [IntPtr]::Zero) }
+Start-Sleep 2
+Save-Screen 'settings-end' | Out-Null
 $game.Kill()
 $process.Kill()
 $process.WaitForExit()

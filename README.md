@@ -62,10 +62,7 @@ Na Windowsie udostępnianie ekranu zaczyna i kończy skrót klawiszowy z ustawie
 
 ### OpenDeck
 
-Wtyczka do [OpenDeck](https://github.com/nekename/OpenDeck) ma przyciski **Ekran**, **Kamera** i **Online**. Pierwsze dwa są czerwone, gdy nadajesz, a trzeci pokazuje liczbę osób i streamów. Plik instaluje się razem z aplikacją:
-
-1. W aplikacji otwórz **Konto → Ustawienia aplikacji → OpenDeck** i kliknij **Pokaż plik**.
-2. W OpenDeck wybierz **Plugins → Install from file** i wskaż ten plik.
+Wtyczka do [OpenDeck](https://github.com/nekename/OpenDeck) ma przyciski **Ekran**, **Kamera** i **Online**. Pierwsze dwa są czerwone, gdy nadajesz, a trzeci pokazuje liczbę osób i streamów. Dodasz je w instalatorze aplikacji albo później w **Konto → Ustawienia aplikacji → OpenDeck**, a potem uruchom OpenDeck ponownie. Obie opcje widać tylko na komputerze, który ma OpenDeck. Przyciski aktualizują się razem z aplikacją.
 
 ## Wybór serwera
 

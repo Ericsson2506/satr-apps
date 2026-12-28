@@ -9,6 +9,7 @@ import 'api.dart';
 import 'device.dart';
 import 'home_page.dart';
 import 'login_page.dart';
+import 'opendeck.dart';
 import 'stream_window.dart';
 import 'theme.dart';
 import 'whats_new.dart';
@@ -33,6 +34,7 @@ Future<void> main(List<String> arguments) async {
       ),
     );
   }
+  if (isComputer) unawaited(OpenDeckPlugin.ofApp().update());
   await prepareNews(preferences, signedIn: token != null);
   runApp(
     SatrApp(

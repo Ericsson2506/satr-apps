@@ -1,20 +1,31 @@
 import 'dart:async';
+import 'dart:io' show FileSystemException;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'device.dart';
 import 'games.dart';
+import 'opendeck.dart';
 import 'settings.dart';
 
 /// The settings of the app on a computer. Each change counts at once.
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, required this.settings, required this.games, required this.sharing, required this.streamNotices, required this.onStreamNotices});
+  const SettingsPage({
+    super.key,
+    required this.settings,
+    required this.games,
+    required this.sharing,
+    required this.openDeck,
+    required this.streamNotices,
+    required this.onStreamNotices,
+  });
   final AppSettings settings;
   final GameWatcher games;
 
   /// Whether something is shared now.
   final bool Function() sharing;
+  final OpenDeckPlugin openDeck;
   final bool streamNotices;
   final ValueChanged<bool> onStreamNotices;
 
@@ -26,7 +37,10 @@ class _SettingsPageState extends State<SettingsPage> {
   late bool _streamNotices = widget.streamNotices;
   bool? _starts;
   bool _graphicsRefused = false;
-  bool _hasPlugin = false;
+
+  /// Whether OpenDeck has the buttons. Null without OpenDeck, and then nothing here mentions it.
+  bool? _deckInstalled;
+  bool _deckBusy = false;
 
   AppSettings get _settings => widget.settings;
 
@@ -38,17 +52,32 @@ class _SettingsPageState extends State<SettingsPage> {
         if (mounted) setState(() => _starts = starts);
       }),
     );
-    unawaited(
-      openDeckPlugin.exists().then((exists) {
-        if (mounted) setState(() => _hasPlugin = exists);
-      }),
-    );
+    unawaited(_lookAtDeck());
   }
 
   Future<void> _setStarts(bool on) async {
     await setStartsWithWindows(on);
     final starts = await startsWithWindows();
     if (mounted) setState(() => _starts = starts);
+  }
+
+  Future<void> _lookAtDeck() async {
+    final installed = await widget.openDeck.isPossible() ? await widget.openDeck.isInstalled() : null;
+    if (mounted) setState(() => _deckInstalled = installed);
+  }
+
+  Future<void> _changeDeck({required bool install}) async {
+    setState(() => _deckBusy = true);
+    var message = 'Uruchom OpenDeck ponownie, żeby ${install ? 'zobaczyć przyciski SATR' : 'zniknęły przyciski SATR'}.';
+    try {
+      await (install ? widget.openDeck.install() : widget.openDeck.remove());
+    } on FileSystemException {
+      message = 'Nie udało się. Zamknij OpenDeck i spróbuj ponownie.';
+    }
+    await _lookAtDeck();
+    if (!mounted) return;
+    setState(() => _deckBusy = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _setPriority(int level) async {
@@ -128,12 +157,17 @@ class _SettingsPageState extends State<SettingsPage> {
                   const _Hint('Windows może nie pokazywać powiadomień podczas gry na pełnym ekranie.'),
                 ]),
                 _section('Udostępnianie', _sharing()),
-                if (_hasPlugin)
+                if (_deckInstalled case final installed?)
                   _section('OpenDeck', [
                     ListTile(
-                      title: const Text('Wtyczka z przyciskami SATR'),
-                      subtitle: const Text('Włącza ekran i kamerę, a na czerwono pokazuje, że nadajesz. W OpenDeck wybierz Plugins, potem Install from file, i wskaż ten plik.'),
-                      trailing: OutlinedButton(onPressed: () => showInExplorer(openDeckPlugin), child: const Text('Pokaż plik')),
+                      title: const Text('Przyciski SATR'),
+                      subtitle: Text(
+                        installed ? 'Zainstalowane. Gdy nie widać ich w OpenDeck, uruchom go ponownie.' : 'Włączają ekran i kamerę, a na czerwono pokazują, że nadajesz.',
+                      ),
+                      trailing: OutlinedButton(
+                        onPressed: _deckBusy ? null : () => _changeDeck(install: !installed),
+                        child: Text(installed ? 'Usuń' : 'Zainstaluj'),
+                      ),
                     ),
                   ]),
               ],

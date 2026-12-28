@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,7 @@ import 'package:satr/api.dart';
 import 'package:satr/device.dart';
 import 'package:satr/games.dart';
 import 'package:satr/notices.dart';
+import 'package:satr/opendeck.dart';
 import 'package:satr/settings.dart';
 import 'package:satr/settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -81,6 +83,33 @@ void main() {
     expect(news.update([person(1, 'D'), person(2, 'A')], except: 9)?.title, 'Nowe gry');
   });
 
+  test('puts the buttons into OpenDeck only when asked, and keeps them new', () async {
+    final folder = await Directory.systemTemp.createTemp('deck');
+    addTearDown(() => folder.delete(recursive: true));
+    final source = await Directory('${folder.path}/app/pl.wnryba.satr.sdPlugin/icons').create(recursive: true);
+    final manifest = await File('${source.parent.path}/manifest.json').writeAsString('1');
+    await File('${source.path}/screen.png').writeAsString('icon');
+    final deck = OpenDeckPlugin(source: source.parent, openDeck: Directory('${folder.path}/opendeck'));
+    expect(await deck.isPossible(), isFalse);
+
+    await deck.openDeck.create();
+    expect(await deck.isPossible(), isTrue);
+    await deck.update();
+    expect(await deck.isInstalled(), isFalse);
+
+    await deck.install();
+    expect(await deck.isInstalled(), isTrue);
+    final target = '${folder.path}/opendeck/plugins/pl.wnryba.satr.sdPlugin';
+    expect(await File('$target/icons/screen.png').readAsString(), 'icon');
+    for (final version in ['2', '3']) {
+      await manifest.writeAsString(version);
+      await deck.update();
+      expect(await File('$target/manifest.json').readAsString(), version);
+    }
+    await deck.remove();
+    expect(await Directory(target).exists(), isFalse);
+  });
+
   test('takes only keys that do not get in the way', () {
     expect(hotkeyFor(LogicalKeyboardKey.keyS, control: true, alt: true), (key: 0x53, modifiers: 3, label: 'Ctrl + Alt + S'));
     expect(hotkeyFor(LogicalKeyboardKey.f13), (key: 0x7c, modifiers: 0, label: 'F13'));
@@ -105,6 +134,7 @@ void main() {
         _ => null,
       };
     });
+    final deck = OpenDeckPlugin(source: Directory('/none'), openDeck: Directory('/none'));
     final settings = (await tester.runAsync(AppSettings.load))!;
     // Only the first start makes the app start with Windows.
     await tester.runAsync(AppSettings.load);
@@ -117,11 +147,12 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        home: SettingsPage(settings: settings, games: games, sharing: () => false, streamNotices: true, onStreamNotices: (_) {}),
+        home: SettingsPage(settings: settings, games: games, sharing: () => false, openDeck: deck, streamNotices: true, onStreamNotices: (_) {}),
       ),
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    expect(find.text('OpenDeck'), findsNothing);
 
     await tester.tap(find.text('Pokazuj innym, w co gram'));
     await tester.tap(find.text('Wysoki'));
