@@ -28,7 +28,7 @@ function Save-Screen([string] $Name) {
     $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $picture = New-Object System.Drawing.Bitmap $size.Width, $size.Height
     [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
-    $small = New-Object System.Drawing.Bitmap $picture, 640, ([int](640 * $size.Height / $size.Width))
+    $small = New-Object System.Drawing.Bitmap $picture, 800, ([int](800 * $size.Height / $size.Width))
     $stream = New-Object System.IO.MemoryStream
     $small.Save($stream, [System.Drawing.Imaging.ImageFormat]::Jpeg)
     Write-Host "SCREEN $Name $([Convert]::ToBase64String($stream.ToArray()))"
@@ -315,16 +315,6 @@ if ($command -ne "`"$App`" --hidden") { throw "FAILED: Windows would start '$com
 if (Select-String -Path $SiteLog -Pattern '^PLAYS' -Quiet) { throw 'FAILED: a game without a game' }
 $game = Start-Process charmap -PassThru
 if (!(Wait-Request 'PLAYS exe:charmap.exe Tablica' 1 30)) { throw 'FAILED: the game was not seen' }
-Start-Process $App -Wait
-Start-Sleep 2
-Invoke-Click 976 58
-Start-Sleep 2
-Save-Screen 'account' | Out-Null
-Invoke-Click 500 600
-Start-Sleep 3
-Save-Screen 'settings' | Out-Null
-$process.Refresh()
-$process.CloseMainWindow() | Out-Null
 
 function Get-Count([string] $Line) { @(Select-String -Path $SiteLog -Pattern "$Line ").Count }
 function Assert-Priority([string] $Wanted) {
@@ -344,7 +334,11 @@ Send-Hotkey
 if (!(Wait-Request 'POST /api/streams' ($started + 1) 25)) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the hotkey did not start the sharing' }
 Start-Sleep 3
 Assert-Priority 'AboveNormal'
-Save-Screen 'hotkey' | Out-Null
+# The icon is under the arrow, and red.
+Invoke-Click 806 744
+Start-Sleep 2
+Save-Screen 'tray-live' | Out-Null
+[System.Windows.Forms.SendKeys]::SendWait('{ESC}')
 Send-Hotkey
 if (!(Wait-Request 'DELETE /api/streams/3' ($ended + 1) 20)) { throw 'FAILED: the hotkey did not end the sharing' }
 Start-Sleep 3
@@ -362,18 +356,35 @@ if (!$process.WaitForExit(20000)) { throw 'FAILED: the app did not close' }
 
 # Started by Windows, it stays hidden. Nobody sees the game before the person agrees.
 Set-Content "$settings\shared_preferences.json" '{"flutter.token":"key","flutter.startsWithWindows":true,"flutter.seenVersion":"99.0.0"}' -Encoding ascii
+$game.Kill()
 $plays = Get-Count 'PLAYS exe:charmap.exe'
 $process = Start-Process $App '--hidden' -PassThru
-Start-Sleep 14
+Start-Sleep 10
 Assert-Running 'when Windows started it'
+$game = Start-Process charmap -PassThru
+Start-Sleep 15
 if ($process.MainWindowHandle -ne [IntPtr]::Zero) { throw 'FAILED: the window is not hidden' }
 if ((Get-Count 'PLAYS exe:charmap.exe') -ne $plays) { throw 'FAILED: the game was shown without a consent' }
-if (!(Test-Notice 'Grasz w Tablica')) { throw 'FAILED: the app did not ask about the game' }
+if (!(Test-Notice 'Grasz w Tablica')) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the app did not ask about the game' }
 Start-Process $App -Wait
 Start-Sleep 3
 Save-Screen 'consent' | Out-Null
 [System.Windows.Forms.SendKeys]::SendWait('{TAB}{TAB}{ENTER}')
 if (!(Wait-Request 'PLAYS exe:charmap.exe' ($plays + 1) 25)) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the game is not shown after the consent' }
+$process.Refresh()
+[Native]::MoveWindow($process.MainWindowHandle, 0, 0, 1024, 740, $true) | Out-Null
+Start-Sleep 2
+Invoke-Click 832 58
+Start-Sleep 2
+Save-Screen 'online' | Out-Null
+[System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+Start-Sleep 1
+Invoke-Click 980 58
+Start-Sleep 2
+Save-Screen 'account' | Out-Null
+Invoke-Click 500 620
+Start-Sleep 3
+Save-Screen 'settings' | Out-Null
 $game.Kill()
 $process.Kill()
 $process.WaitForExit()

@@ -5,6 +5,7 @@ const { WebSocketServer } = require('ws');
 
 const wait = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 const images = {};
+let pictures = 0;
 const server = new WebSocketServer({ host: '127.0.0.1', port: 4009 });
 
 server.on('connection', async (socket) => {
@@ -15,7 +16,7 @@ server.on('connection', async (socket) => {
         const image = payload.image.split(',')[1];
         images[context] ??= new Set();
         images[context].add(image);
-        console.log(`SCREEN deck-${context}-${images[context].size} ${image}`);
+        console.log(`SCREEN deck-${++pictures}-${context} ${image}`);
     });
     for (const name of ['screen', 'camera', 'online']) send('willAppear', name);
     await wait(2);
