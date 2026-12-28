@@ -37,7 +37,9 @@ const answers = {
     // The new address after a broken connection.
     'PUT /api/streams/3': { success: true },
     'GET /api/streams': [stream, { ...stream, id: 2, name: 'Drugi', server_icon: 'i1', server_look: { text: 'D1', color: '#c2255c' }, owner_display_name: 'Kuba', owner_color: '#c2410c' }],
-    'POST /api/presence': { users: [{ userId: 1, displayName: 'Ola', avatarUrl: '', color: '#1098ad', devices: [{ device: 'web', count: 1 }, { device: 'windows', count: 1 }] }, { userId: 2, displayName: 'Kuba', avatarUrl: '', color: '#c2410c', devices: [{ device: 'android', count: 2 }, { device: 'tv', count: 1 }] }] },
+    'POST /api/presence': { users: [{ userId: 1, displayName: 'Ola', avatarUrl: '', color: '#1098ad', devices: [{ device: 'web', count: 1 }, { device: 'windows', count: 1 }], streaming: true, game: { name: 'Cyberpunk 2077', since: Date.now() - 4e6 } }, { userId: 2, displayName: 'Kuba', avatarUrl: '', color: '#c2410c', devices: [{ device: 'android', count: 2 }, { device: 'tv', count: 1 }] }] },
+    // A program that every Windows has stands in for a game.
+    'GET /api/games': [{ key: 'exe:charmap.exe', name: 'Tablica', hidden: false, edited: true }],
     'GET /api/streams/1/viewers': { viewers: [{ userId: 2, displayName: 'Kuba', avatarUrl: '', color: '#c2410c', devices: [{ device: 'android', count: 2 }, { device: 'tv', count: 1 }] }] },
     'GET /api/streams/2/viewers': { viewers: [] },
     'POST /api/ome/token': { token: 'playback' },
@@ -114,6 +116,12 @@ http.createServer((request, response) => {
     const answer = request.url === '/api/apps' ? apps : `${request.method} ${request.url}` === 'GET /api/streams' ? listed() : answers[`${request.method} ${request.url}`];
     console.log(request.method, request.url, answer ? 200 : 404);
     if (request.url === '/api/streams' && request.method === 'POST') request.setEncoding('utf8').on('data', (body) => console.log('SAVED', body));
+    if (request.url === '/api/presence') {
+        request.setEncoding('utf8').on('data', (body) => {
+            const { game } = JSON.parse(body);
+            if (game) console.log('PLAYS', game.key, game.name, game.playedSeconds);
+        });
+    }
     response.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify(answer ?? {}));
 }).listen(4004);

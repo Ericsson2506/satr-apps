@@ -7,6 +7,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
+#include "system.h"
 
 namespace {
 
@@ -16,8 +17,16 @@ constexpr UINT kTrayIcon = 1;
 constexpr UINT kMenuShow = 1;
 constexpr UINT kMenuStop = 2;
 constexpr UINT kMenuQuit = 3;
+constexpr UINT kMenuShare = 4;
 constexpr UINT_PTR kTrayTimer = 1;
 constexpr UINT_PTR kQuitTimer = 2;
+constexpr int kHotkey = 1;
+
+// Properties of the window for the plugin for OpenDeck, which looks for the
+// first one. Each number is one more than it means, because 0 is no property.
+constexpr wchar_t kStateProperty[] = L"pl.wnryba.satr.state";
+constexpr wchar_t kOnlineProperty[] = L"pl.wnryba.satr.online";
+constexpr wchar_t kLiveProperty[] = L"pl.wnryba.satr.live";
 
 // Sent to every window when the taskbar starts again, which loses its icons.
 UINT TaskbarCreatedMessage() {
@@ -25,19 +34,25 @@ UINT TaskbarCreatedMessage() {
   return message;
 }
 
-std::wstring ToWide(const std::string& text) {
-  const int size = MultiByteToWideChar(CP_UTF8, 0, text.data(),
-                                       static_cast<int>(text.size()), nullptr, 0);
-  std::wstring wide(size, L'\0');
-  MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
-                      wide.data(), size);
-  return wide;
+int GetInt(const flutter::EncodableMap& map, const char* key) {
+  const auto found = map.find(flutter::EncodableValue(key));
+  const auto* number =
+      found == map.end() ? nullptr : std::get_if<int>(&found->second);
+  return number ? *number : 0;
+}
+
+std::string GetText(const flutter::EncodableMap& map, const char* key) {
+  const auto found = map.find(flutter::EncodableValue(key));
+  const auto* text =
+      found == map.end() ? nullptr : std::get_if<std::string>(&found->second);
+  return text ? *text : std::string();
 }
 
 }  // namespace
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project, bool main)
-    : project_(project), main_(main) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project, bool main,
+                             bool hidden, int command)
+    : project_(project), main_(main), hidden_(hidden), command_(command) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -67,10 +82,13 @@ bool FlutterWindow::OnCreate() {
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   if (main_) {
     AddTrayIcon();
+    SetPropW(GetHandle(), kStateProperty, reinterpret_cast<HANDLE>(1));
   }
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+    if (!hidden_) {
+      this->Show();
+    }
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -81,8 +99,8 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
-UINT FlutterWindow::ShowMessage() {
-  static const UINT message = RegisterWindowMessageW(L"pl.wnryba.satr.show");
+UINT FlutterWindow::CommandMessage() {
+  static const UINT message = RegisterWindowMessageW(L"pl.wnryba.satr.command");
   return message;
 }
 
@@ -91,13 +109,37 @@ void FlutterWindow::OnMethodCall(
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   const auto* flag = std::get_if<bool>(call.arguments());
   const auto* text = std::get_if<std::string>(call.arguments());
-  const auto* notice = std::get_if<flutter::EncodableMap>(call.arguments());
+  const auto* number = std::get_if<int>(call.arguments());
+  const auto* map = std::get_if<flutter::EncodableMap>(call.arguments());
   if (call.method_name() == "setFullScreen" && flag) {
     SetFullScreen(*flag);
     result->Success();
-  } else if (call.method_name() == "setSharing" && flag) {
-    SetSharing(*flag);
+  } else if (call.method_name() == "setStatus" && map) {
+    SetStatus(*map);
     result->Success();
+  } else if (call.method_name() == "isHidden") {
+    result->Success(flutter::EncodableValue(hidden_));
+  } else if (call.method_name() == "takeCommand") {
+    result->Success(flutter::EncodableValue(command_));
+    command_ = 0;
+  } else if (call.method_name() == "programs") {
+    result->Success(flutter::EncodableValue(RunningPrograms()));
+  } else if (call.method_name() == "gameShops") {
+    result->Success(flutter::EncodableValue(GameShops()));
+  } else if (call.method_name() == "startsWithWindows") {
+    result->Success(flutter::EncodableValue(StartsWithWindows()));
+  } else if (call.method_name() == "setStartsWithWindows" && flag) {
+    SetStartsWithWindows(*flag);
+    result->Success();
+  } else if (call.method_name() == "setPriority" && number) {
+    result->Success(flutter::EncodableValue(SetPriority(*number)));
+  } else if (call.method_name() == "setHotkey" && map) {
+    UnregisterHotKey(GetHandle(), kHotkey);
+    const int key = GetInt(*map, "key");
+    result->Success(flutter::EncodableValue(
+        key == 0 || RegisterHotKey(GetHandle(), kHotkey,
+                                   GetInt(*map, "modifiers") | MOD_NOREPEAT,
+                                   key) != FALSE));
   } else if (call.method_name() == "quit") {
     result->Success();
     // Not at once: the engine is still in this call.
@@ -105,20 +147,14 @@ void FlutterWindow::OnMethodCall(
   } else if (call.method_name() == "showWindow") {
     Reveal();
     result->Success();
-  } else if (call.method_name() == "showNotice" && notice) {
-    const auto value = [notice](const char* key) {
-      const auto found = notice->find(flutter::EncodableValue(key));
-      const auto* found_text = found == notice->end()
-                                   ? nullptr
-                                   : std::get_if<std::string>(&found->second);
-      return found_text ? ToWide(*found_text) : std::wstring();
-    };
-    const auto quiet = notice->find(flutter::EncodableValue("quiet"));
+  } else if (call.method_name() == "showNotice" && map) {
+    const auto quiet = map->find(flutter::EncodableValue("quiet"));
     // In front, the window shows the news itself.
     if (tray_ && GetForegroundWindow() != GetHandle()) {
-      ShowNotice(value("title"), value("text"),
-                 quiet != notice->end() &&
-                     quiet->second == flutter::EncodableValue(true));
+      ShowNotice(ToWide(GetText(*map, "title")), ToWide(GetText(*map, "text")),
+                 quiet != map->end() &&
+                     quiet->second == flutter::EncodableValue(true),
+                 GetText(*map, "action"));
     }
     result->Success();
   } else if (call.method_name() == "setTitle" && text) {
@@ -138,6 +174,10 @@ void FlutterWindow::OnDestroy() {
     Shell_NotifyIconW(NIM_DELETE, &icon_);
     tray_ = false;
   }
+  UnregisterHotKey(GetHandle(), kHotkey);
+  for (const auto* name : {kStateProperty, kOnlineProperty, kLiveProperty}) {
+    RemovePropW(GetHandle(), name);
+  }
   channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -150,8 +190,12 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
-  if (message == ShowMessage() && main_) {
-    Reveal();
+  if (message == CommandMessage() && main_) {
+    Command(static_cast<int>(wparam));
+    return 0;
+  }
+  if (message == WM_HOTKEY && wparam == kHotkey) {
+    Command(kCommandScreen);
     return 0;
   }
   if (message == TaskbarCreatedMessage() && main_) {
@@ -162,6 +206,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (LOWORD(lparam) == WM_LBUTTONUP ||
         LOWORD(lparam) == NIN_BALLOONUSERCLICK) {
       Reveal();
+      if (LOWORD(lparam) == NIN_BALLOONUSERCLICK && channel_ &&
+          !notice_action_.empty()) {
+        channel_->InvokeMethod("noticeOpened",
+                               std::make_unique<flutter::EncodableValue>(
+                                   notice_action_));
+      }
     } else if (LOWORD(lparam) == WM_RBUTTONUP) {
       ShowTrayMenu();
     }
@@ -206,17 +256,41 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
 }
 
-void FlutterWindow::SetSharing(bool sharing) {
-  sharing_ = sharing;
+void FlutterWindow::SetStatus(const flutter::EncodableMap& status) {
+  state_ = GetInt(status, "state");
+  tip_ = ToWide(GetText(status, "tip"));
+  const auto publish = [this](const wchar_t* name, int value) {
+    SetPropW(GetHandle(), name,
+             reinterpret_cast<HANDLE>(static_cast<intptr_t>(value) + 1));
+  };
+  publish(kStateProperty, state_);
+  publish(kOnlineProperty, GetInt(status, "online"));
+  publish(kLiveProperty, GetInt(status, "live"));
   if (tray_) {
-    SetTip();
+    DescribeIcon();
     Shell_NotifyIconW(NIM_MODIFY, &icon_);
   }
 }
 
-void FlutterWindow::SetTip() {
-  wcscpy_s(icon_.szTip,
-           sharing_ ? L"SATR: nadajesz na \u017cywo" : L"SATR");
+void FlutterWindow::Command(int command) {
+  if (command < kCommandShow || command > kCommandCamera) {
+    return;
+  }
+  if (command == kCommandShow || state_ == 0 || !channel_) {
+    Reveal();
+  } else {
+    channel_->InvokeMethod("command",
+                           std::make_unique<flutter::EncodableValue>(command));
+  }
+}
+
+void FlutterWindow::DescribeIcon() {
+  wcsncpy_s(icon_.szTip, tip_.c_str(), _TRUNCATE);
+  icon_.hIcon = static_cast<HICON>(LoadImageW(
+      GetModuleHandleW(nullptr),
+      MAKEINTRESOURCEW(Sharing() ? IDI_LIVE_ICON : IDI_APP_ICON), IMAGE_ICON,
+      GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON),
+      LR_SHARED));
 }
 
 void FlutterWindow::AddTrayIcon() {
@@ -226,11 +300,7 @@ void FlutterWindow::AddTrayIcon() {
   icon_.uID = kTrayIcon;
   icon_.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
   icon_.uCallbackMessage = kTrayMessage;
-  icon_.hIcon = static_cast<HICON>(LoadImageW(
-      GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
-      GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON),
-      LR_SHARED));
-  SetTip();
+  DescribeIcon();
   tray_ = Shell_NotifyIconW(NIM_ADD, &icon_) ||
           // It may be there although Windows answered too late.
           Shell_NotifyIconW(NIM_MODIFY, &icon_);
@@ -245,9 +315,11 @@ void FlutterWindow::AddTrayIcon() {
 void FlutterWindow::ShowTrayMenu() {
   HMENU menu = CreatePopupMenu();
   AppendMenuW(menu, MF_STRING, kMenuShow, L"Poka\u017c SATR");
-  if (sharing_) {
+  if (Sharing()) {
     AppendMenuW(menu, MF_STRING, kMenuStop,
                 L"Zako\u0144cz udost\u0119pnianie");
+  } else if (state_ == 1) {
+    AppendMenuW(menu, MF_STRING, kMenuShare, L"Udost\u0119pnij ekran");
   }
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, kMenuQuit, L"Zamknij SATR");
@@ -264,6 +336,8 @@ void FlutterWindow::ShowTrayMenu() {
     Reveal();
   } else if (chosen == kMenuStop && channel_) {
     channel_->InvokeMethod("stopSharing", nullptr);
+  } else if (chosen == kMenuShare) {
+    Command(kCommandScreen);
   } else if (chosen == kMenuQuit) {
     Quit();
   }
@@ -272,7 +346,7 @@ void FlutterWindow::ShowTrayMenu() {
 void FlutterWindow::Quit() {
   HWND window = GetHandle();
   ShowWindow(window, SW_HIDE);
-  if (!sharing_ || !channel_) {
+  if (!Sharing() || !channel_) {
     PostMessageW(window, kQuitMessage, 0, 0);
     return;
   }
@@ -292,6 +366,7 @@ void FlutterWindow::Quit() {
 void FlutterWindow::Hide() {
   SetFullScreen(false);
   ShowWindow(GetHandle(), SW_HIDE);
+  hidden_ = true;
   if (channel_) {
     channel_->InvokeMethod("hidden",
                            std::make_unique<flutter::EncodableValue>(true));
@@ -300,15 +375,17 @@ void FlutterWindow::Hide() {
     return;
   }
   told_about_tray_ = true;
-  ShowNotice(sharing_ ? L"Nadal nadajesz na \u017cywo"
-                      : L"SATR dzia\u0142a dalej",
+  ShowNotice(Sharing() ? L"Nadal nadajesz na \u017cywo"
+                       : L"SATR dzia\u0142a dalej",
              L"Ikona SATR jest przy zegarze. Je\u015bli jej nie wida\u0107, "
              L"kliknij strza\u0142k\u0119 ^ i przeci\u0105gnij j\u0105 na pasek.",
-             false);
+             false, "");
 }
 
 void FlutterWindow::ShowNotice(const std::wstring& title,
-                               const std::wstring& text, bool quiet) {
+                               const std::wstring& text, bool quiet,
+                               const std::string& action) {
+  notice_action_ = action;
   NOTIFYICONDATAW note = icon_;
   note.uFlags = NIF_INFO;
   note.dwInfoFlags = NIIF_USER | (quiet ? NIIF_NOSOUND : 0);
@@ -320,6 +397,7 @@ void FlutterWindow::ShowNotice(const std::wstring& title,
 
 void FlutterWindow::Reveal() {
   HWND window = GetHandle();
+  hidden_ = false;
   ShowWindow(window, IsIconic(window) ? SW_RESTORE : SW_SHOW);
   SetForegroundWindow(window);
   if (channel_) {

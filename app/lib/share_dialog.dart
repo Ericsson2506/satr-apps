@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_webrtc/flutter_webrtc.dart';
@@ -12,10 +13,13 @@ import 'share.dart';
 
 /// Chooses what to share and how, or shows how the sharing goes.
 class ShareDialog extends StatefulWidget {
-  const ShareDialog({super.key, required this.share, required this.account, required this.onSignInAgain});
+  const ShareDialog({super.key, required this.share, required this.account, required this.onSignInAgain, this.window});
   final LiveShare share;
   final Account account;
   final VoidCallback onSignInAgain;
+
+  /// The window to choose at the start, such as the one of a game.
+  final String? window;
 
   @override
   State<ShareDialog> createState() => _ShareDialogState();
@@ -26,7 +30,7 @@ class _ShareDialogState extends State<ShareDialog> {
   Widget build(BuildContext context) => switch (widget.account.sharing) {
     Sharing.allowed => ListenableBuilder(
       listenable: widget.share,
-      builder: (context, _) => widget.share.isActive ? _ShareStatus(share: widget.share) : _ShareSetup(share: widget.share, account: widget.account),
+      builder: (context, _) => widget.share.isActive ? _ShareStatus(share: widget.share) : _ShareSetup(share: widget.share, account: widget.account, window: widget.window),
     ),
     Sharing.login => AlertDialog(
       title: const Text('Zaloguj się ponownie'),
@@ -50,7 +54,7 @@ class _ShareDialogState extends State<ShareDialog> {
   };
 }
 
-// Kept until the app closes, so the next sharing starts with the same choice.
+// The next sharing starts with the same choice.
 int _height = 1080;
 // A phone often sends through a mobile network.
 int _fps = isComputer ? 60 : 30;
@@ -63,10 +67,98 @@ int _cameraHeight = 1080;
 int _cameraFps = 30;
 int _server = anyServer;
 
+/// The screen shared the last time, when the computer has more of them.
+String _screen = '';
+
+const _choicesKey = 'share-choices';
+
+Future<void> loadShareChoices() async {
+  final preferences = await SharedPreferences.getInstance();
+  _server = preferences.getInt(_ServerChoiceState._key) ?? anyServer;
+  final saved = preferences.getString(_choicesKey);
+  if (saved == null) return;
+  try {
+    final json = jsonDecode(saved) as Map<String, dynamic>;
+    _height = json['height'] as int;
+    _fps = json['fps'] as int;
+    _quality = ShareQuality.values.byName(json['quality'] as String);
+    _sound = json['sound'] as bool;
+    _screen = json['screen'] as String;
+    _camera = json['camera'] as String;
+    _microphone = json['microphone'] as String;
+    _cameraHeight = json['cameraHeight'] as int;
+    _cameraFps = json['cameraFps'] as int;
+  } catch (_) {
+    // Written by another version. The choices stay as they are at first.
+  }
+}
+
+Future<void> _saveChoices() async => (await SharedPreferences.getInstance()).setString(
+  _choicesKey,
+  jsonEncode({
+    'height': _height,
+    'fps': _fps,
+    'quality': _quality.name,
+    'sound': _sound,
+    'screen': _screen,
+    'camera': _camera,
+    'microphone': _microphone,
+    'cameraHeight': _cameraHeight,
+    'cameraFps': _cameraFps,
+  }),
+);
+
+/// Shares the whole screen, or the camera, of a computer with the last choices and without a question. Returns what went wrong, or an empty text.
+Future<String> shareAgain(LiveShare share, Account account, {required bool camera}) async {
+  if (camera) {
+    try {
+      final cameras = await listCameras();
+      if (cameras.isEmpty) return 'Nie znaleziono kamery. Podłącz ją i spróbuj ponownie.';
+      if (!cameras.containsKey(_camera)) _camera = cameras.keys.first;
+      if (_microphone != noMicrophone && !(await listMicrophones()).containsKey(_microphone)) _microphone = defaultMicrophone;
+      final media = await openCamera(camera: _camera, microphone: _microphone, height: _cameraHeight, fps: _cameraFps);
+      if (share.isActive) {
+        await releaseMedia(media);
+        return '';
+      }
+      unawaited(share.start(_cameraSettings(cameras, media), account, camera: media));
+      return '';
+    } on CameraException catch (failure) {
+      return failure.message;
+    } catch (_) {
+      return 'Nie udało się włączyć kamery. Spróbuj ponownie.';
+    }
+  }
+  final List<DesktopCapturerSource> screens;
+  try {
+    screens = await desktopCapturer.getSources(types: [SourceType.Screen]);
+  } catch (_) {
+    return 'Nie udało się odczytać listy ekranów i okien.';
+  }
+  if (screens.isEmpty) return 'Nie znaleziono ekranu.';
+  final source = screens.where((item) => item.id == _screen).firstOrNull ?? screens.first;
+  unawaited(share.start(_screenSettings(ShareKind.screen, source.id, screens.length == 1 ? 'Cały ekran' : 'Ekran ${screens.indexOf(source) + 1}', sound: _sound), account));
+  return '';
+}
+
+ShareSettings _screenSettings(ShareKind kind, String id, String name, {required bool sound}) =>
+    ShareSettings(kind: kind, sourceId: id, sourceName: name, height: _height, fps: _fps, quality: _quality, sound: sound, serverId: _server);
+
+ShareSettings _cameraSettings(Map<String, String> cameras, MediaStream media) => ShareSettings(
+  kind: ShareKind.camera,
+  sourceId: _camera,
+  sourceName: isComputer ? cameras[_camera] ?? 'Kamera' : 'Kamera telefonu',
+  height: _cameraHeight,
+  fps: _cameraFps,
+  sound: media.getAudioTracks().isNotEmpty,
+  serverId: _server,
+);
+
 class _ShareSetup extends StatefulWidget {
-  const _ShareSetup({required this.share, required this.account});
+  const _ShareSetup({required this.share, required this.account, this.window});
   final LiveShare share;
   final Account account;
+  final String? window;
 
   @override
   State<_ShareSetup> createState() => _ShareSetupState();
@@ -76,7 +168,7 @@ class _ShareSetupState extends State<_ShareSetup> {
   List<DesktopCapturerSource>? _sources;
   String _error = '';
   bool _canShareSound = isComputer;
-  String? _selected;
+  late String? _selected = widget.window;
   StreamSubscription<DesktopCapturerSource>? _thumbnails;
 
   @override
@@ -90,6 +182,7 @@ class _ShareSetupState extends State<_ShareSetup> {
       );
       return;
     }
+    if (widget.window != null) _kind = ShareKind.window;
     _thumbnails = desktopCapturer.onThumbnailChanged.stream.listen((_) {
       if (mounted) setState(() {});
     });
@@ -109,7 +202,7 @@ class _ShareSetupState extends State<_ShareSetup> {
       setState(() {
         _sources = sources;
         _error = '';
-        if (!sources.any((source) => source.id == _selected)) _selected = sources.where((source) => source.type == SourceType.Screen).firstOrNull?.id;
+        if (!sources.any((source) => source.id == _selected)) _selected = (_shown().where((source) => source.id == _screen).firstOrNull ?? _shown().firstOrNull)?.id;
       });
     } catch (_) {
       if (mounted) setState(() => _error = 'Nie udało się odczytać listy ekranów i okien.');
@@ -130,21 +223,9 @@ class _ShareSetupState extends State<_ShareSetup> {
   void _start() {
     final source = _sources?.where((item) => item.id == _selected).firstOrNull;
     if (isComputer && source == null) return;
-    unawaited(
-      widget.share.start(
-        ShareSettings(
-          kind: _kind,
-          sourceId: source?.id ?? '',
-          sourceName: source == null ? 'Ekran telefonu' : _name(source),
-          height: _height,
-          fps: _fps,
-          quality: _quality,
-          sound: _sound && _canShareSound,
-          serverId: _server,
-        ),
-        widget.account,
-      ),
-    );
+    if (source?.type == SourceType.Screen) _screen = source!.id;
+    unawaited(_saveChoices());
+    unawaited(widget.share.start(_screenSettings(_kind, source?.id ?? '', source == null ? 'Ekran telefonu' : _name(source), sound: _sound && _canShareSound), widget.account));
     Navigator.of(context).pop();
   }
 
@@ -359,21 +440,8 @@ class _CameraSetupState extends State<_CameraSetup> with WidgetsBindingObserver 
     final media = _media;
     if (media == null) return;
     _started = true;
-    unawaited(
-      widget.share.start(
-        ShareSettings(
-          kind: ShareKind.camera,
-          sourceId: _camera,
-          sourceName: isComputer ? _cameras[_camera] ?? 'Kamera' : 'Kamera telefonu',
-          height: _cameraHeight,
-          fps: _cameraFps,
-          sound: media.getAudioTracks().isNotEmpty,
-          serverId: _server,
-        ),
-        widget.account,
-        camera: media,
-      ),
-    );
+    unawaited(_saveChoices());
+    unawaited(widget.share.start(_cameraSettings(_cameras, media), widget.account, camera: media));
   }
 
   @override

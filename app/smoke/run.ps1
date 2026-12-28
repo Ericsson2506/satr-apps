@@ -1,6 +1,6 @@
 # Opens two streams next to each other in the Windows app and checks that both pictures move.
-# Then shares the screen and a camera, uses the icon next to the clock and starts an update. UpdateMark is the file the pretended installer leaves.
-param([Parameter(Mandatory)] [string] $App, [Parameter(Mandatory)] [string] $SiteLog, [Parameter(Mandatory)] [string] $StreamLog, [Parameter(Mandatory)] [string] $UpdateMark)
+# Then shares the screen and a camera, uses the icon next to the clock and starts an update. UpdateMark is the file the pretended installer leaves, Tools the folder with opendeck.js and its packages.
+param([Parameter(Mandatory)] [string] $App, [Parameter(Mandatory)] [string] $SiteLog, [Parameter(Mandatory)] [string] $StreamLog, [Parameter(Mandatory)] [string] $UpdateMark, [Parameter(Mandatory)] [string] $Tools)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type @'
@@ -18,6 +18,7 @@ public static class Native {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
     [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wparam, IntPtr lparam, uint flags, uint milliseconds, out IntPtr result);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, IntPtr extra);
 }
 '@
@@ -80,7 +81,7 @@ function Assert-Running([string] $When) {
 # Signed in already: the login itself needs a browser.
 $settings = "$env:APPDATA\pl.wnryba\SATR"
 New-Item -ItemType Directory -Force $settings | Out-Null
-Set-Content "$settings\shared_preferences.json" '{"flutter.token":"key"}' -Encoding ascii
+Set-Content "$settings\shared_preferences.json" (@{ 'flutter.token' = 'key'; 'flutter.computer' = '{"showGames":true,"hotkey":{"key":120,"modifiers":3,"label":"Ctrl + Alt + F9"}}' } | ConvertTo-Json) -Encoding ascii
 
 $process = Start-Process $App -PassThru
 Start-Sleep 8
@@ -92,7 +93,7 @@ Start-Sleep 3
 Save-Screen 'news' | Out-Null
 [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
 Start-Sleep 2
-if (!(Select-String -Path "$settings\shared_preferences.json" -Pattern '"flutter.seenVersion":"(?!0\.8\.0")' -Quiet)) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the news were not read' }
+if (!(Select-String -Path "$settings\shared_preferences.json" -Pattern '"flutter.seenVersion":\s*"(?!0\.8\.0")' -Quiet)) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the news were not read' }
 Save-Screen 'list' | Out-Null
 Invoke-Click 145 58
 Start-Sleep 6
@@ -304,8 +305,78 @@ foreach ($round in 1..3) {
     if ($rate -lt 20) { throw "FAILED: only $rate pictures per second from the camera" }
 }
 Start-Sleep 2
-Invoke-TrayMenu 2 2 'menu-idle'
+
+# The app starts with Windows from now on.
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$command = (Get-ItemProperty $run).SATR
+if ($command -ne "`"$App`" --hidden") { throw "FAILED: Windows would start '$command'" }
+
+# A game is seen also by a hidden app.
+if (Select-String -Path $SiteLog -Pattern '^PLAYS' -Quiet) { throw 'FAILED: a game without a game' }
+$game = Start-Process charmap -PassThru
+if (!(Wait-Request 'PLAYS exe:charmap.exe Tablica' 1 30)) { throw 'FAILED: the game was not seen' }
+Start-Process $App -Wait
+Start-Sleep 2
+Invoke-Click 976 58
+Start-Sleep 2
+Save-Screen 'account' | Out-Null
+Invoke-Click 500 600
+Start-Sleep 3
+Save-Screen 'settings' | Out-Null
+$process.Refresh()
+$process.CloseMainWindow() | Out-Null
+
+function Get-Count([string] $Line) { @(Select-String -Path $SiteLog -Pattern "$Line ").Count }
+function Assert-Priority([string] $Wanted) {
+    $process.Refresh()
+    if ("$($process.PriorityClass)" -ne $Wanted) { throw "FAILED: the priority is $($process.PriorityClass), not $Wanted" }
+}
+function Send-Hotkey {
+    foreach ($key in 0x11, 0x12, 0x78) { [Native]::keybd_event($key, 0, 0, [IntPtr]::Zero) }
+    foreach ($key in 0x78, 0x12, 0x11) { [Native]::keybd_event($key, 0, 2, [IntPtr]::Zero) }
+}
+
+# The hotkey starts and ends the sharing of a hidden app.
+$started = Get-Count 'POST /api/streams'
+$ended = Get-Count 'DELETE /api/streams/3'
+Assert-Priority 'Normal'
+Send-Hotkey
+if (!(Wait-Request 'POST /api/streams' ($started + 1) 25)) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the hotkey did not start the sharing' }
+Start-Sleep 3
+Assert-Priority 'AboveNormal'
+Save-Screen 'hotkey' | Out-Null
+Send-Hotkey
+if (!(Wait-Request 'DELETE /api/streams/3' ($ended + 1) 20)) { throw 'FAILED: the hotkey did not end the sharing' }
+Start-Sleep 3
+Assert-Priority 'Normal'
+
+# So does a button of OpenDeck.
+$deck = Join-Path (Split-Path $App) 'pl.wnryba.satr.streamDeckPlugin'
+Expand-Archive -Force $(Copy-Item $deck "$Tools\deck.zip" -PassThru) "$Tools\deck"
+& node "$Tools\opendeck.js" "$Tools\deck\pl.wnryba.satr.sdPlugin\satr-opendeck.exe" | Tee-Object -Variable deckLog | ForEach-Object { Write-Host $_ }
+if (!($deckLog -contains 'DECK PASSED') -or !($deckLog -contains 'DECK CLOSED')) { throw 'FAILED: the buttons do not follow the app' }
+if ((Get-Count 'POST /api/streams') -ne $started + 2 -or !(Wait-Request 'DELETE /api/streams/3' ($ended + 2) 10)) { throw 'FAILED: the button did not start and end the sharing' }
+
+Invoke-TrayMenu 3 3 'menu-idle'
 if (!$process.WaitForExit(20000)) { throw 'FAILED: the app did not close' }
+
+# Started by Windows, it stays hidden. Nobody sees the game before the person agrees.
+Set-Content "$settings\shared_preferences.json" '{"flutter.token":"key","flutter.startsWithWindows":true,"flutter.seenVersion":"99.0.0"}' -Encoding ascii
+$plays = Get-Count 'PLAYS exe:charmap.exe'
+$process = Start-Process $App '--hidden' -PassThru
+Start-Sleep 14
+Assert-Running 'when Windows started it'
+if ($process.MainWindowHandle -ne [IntPtr]::Zero) { throw 'FAILED: the window is not hidden' }
+if ((Get-Count 'PLAYS exe:charmap.exe') -ne $plays) { throw 'FAILED: the game was shown without a consent' }
+if (!(Test-Notice 'Grasz w Tablica')) { throw 'FAILED: the app did not ask about the game' }
+Start-Process $App -Wait
+Start-Sleep 3
+Save-Screen 'consent' | Out-Null
+[System.Windows.Forms.SendKeys]::SendWait('{TAB}{TAB}{ENTER}')
+if (!(Wait-Request 'PLAYS exe:charmap.exe' ($plays + 1) 25)) { Save-Screen 'failed' | Out-Null; throw 'FAILED: the game is not shown after the consent' }
+$game.Kill()
+$process.Kill()
+$process.WaitForExit()
 
 # A new version is offered at the start. The app starts the file and closes.
 Invoke-WebRequest -Method Post http://127.0.0.1:4004/test/offer | Out-Null

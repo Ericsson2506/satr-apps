@@ -138,9 +138,15 @@ class Account {
   final String color;
 }
 
+/// A game that runs on this computer. The [key] is the number in a shop or the name of the program, and the [window] stays here.
+typedef PlayedGame = ({String key, String name, String window, int seconds});
+
+/// A game on the list of the site. An [edited] one was named by an administrator.
+typedef KnownGame = ({String key, String name, bool hidden, bool edited});
+
 /// Someone who has the site or an app open.
 class Person {
-  const Person({required this.id, required this.name, required this.avatar, required this.color, this.devices = const []});
+  const Person({required this.id, required this.name, required this.avatar, required this.color, this.devices = const [], this.streaming = false, this.game});
 
   factory Person.fromJson(Map<String, dynamic> json) => Person(
     id: (json['userId'] as num).toInt(),
@@ -151,6 +157,11 @@ class Person {
       for (final item in json['devices'] as List? ?? const [])
         if (OnlineDevice.values.asNameMap()[item['device']] case final device?) (device: device, count: (item['count'] as num).toInt()),
     ],
+    streaming: json['streaming'] == true,
+    game: switch (json['game']) {
+      {'name': final String name, 'since': final num since} => (name: name, since: DateTime.fromMillisecondsSinceEpoch(since.round())),
+      _ => null,
+    },
   );
 
   final int id;
@@ -160,6 +171,10 @@ class Person {
 
   /// Empty on sites before 1.15.0.
   final List<({OnlineDevice device, int count})> devices;
+
+  /// Whether they are live. Always false on sites before 1.17.0, which know no games either.
+  final bool streaming;
+  final ({String name, DateTime since})? game;
 }
 
 /// What a person has the site open on, named as the site names it.
@@ -284,9 +299,26 @@ class Api {
   }
 
   /// Says that this app is open and what it plays. Returns everyone who is online.
-  Future<List<Person>> presence({required String clientId, required List<int> watched}) async {
-    final json = await _send('POST', '/api/presence', {'clientId': clientId, 'viewedStreamIds': watched}) as Map<String, dynamic>;
+  Future<List<Person>> presence({required String clientId, required List<int> watched, PlayedGame? game}) async {
+    final body = {
+      'clientId': clientId,
+      'viewedStreamIds': watched,
+      if (game != null) 'game': {'key': game.key, 'name': game.name, 'playedSeconds': game.seconds},
+    };
+    final json = await _send('POST', '/api/presence', body) as Map<String, dynamic>;
     return [for (final person in json['users'] as List) Person.fromJson(person as Map<String, dynamic>)];
+  }
+
+  /// The games the site knows, or null when it is older than 1.17.0.
+  Future<List<KnownGame>?> games() async {
+    try {
+      return [
+        for (final json in await _send('GET', '/api/games') as List)
+          (key: '${json['key']}', name: '${json['name']}', hidden: json['hidden'] == true, edited: json['edited'] == true),
+      ];
+    } on NotFoundException {
+      return null;
+    }
   }
 
   Future<List<Person>> viewers(int streamId) async {

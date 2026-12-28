@@ -97,6 +97,14 @@ else()
   message(WARNING "webrtc/out/libwebrtc.dll is missing, so the app will not use the graphics card")
 endif()
 
+# Buttons for OpenDeck. Made by opendeck/build.ps1. Without the file the settings of the app do not mention it.
+set(OPENDECK_PLUGIN "${CMAKE_CURRENT_SOURCE_DIR}/opendeck/out/pl.wnryba.satr.streamDeckPlugin")
+if(EXISTS "${OPENDECK_PLUGIN}")
+  install(FILES "${OPENDECK_PLUGIN}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+else()
+  message(WARNING "opendeck/out is empty, so the app will have no plugin for OpenDeck")
+endif()
+
 # The Visual C++ libraries, so the app starts on computers that do not have them.
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION "${INSTALL_BUNDLE_LIB_DIR}")
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_COMPONENT Runtime)

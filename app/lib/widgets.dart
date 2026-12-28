@@ -121,14 +121,87 @@ class PeopleList extends StatelessWidget {
       itemBuilder: (_, index) => Row(
         spacing: 10,
         children: [
-          Avatar(name: people[index].name, photo: api.resolve(people[index].avatar), color: people[index].color, size: size),
+          _LiveDot(
+            live: people[index].streaming,
+            child: Avatar(name: people[index].name, photo: api.resolve(people[index].avatar), color: people[index].color, size: size),
+          ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(people[index].name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
-                if (people[index].devices.isNotEmpty) _Devices(people[index].devices, color: color?.withValues(alpha: 0.7) ?? Theme.of(context).colorScheme.onSurfaceVariant),
+                if (people[index].game case final game?) _Game(name: game.name, since: game.since, onDark: color != null),
               ],
+            ),
+          ),
+          if (people[index].devices.isNotEmpty) _Devices(people[index].devices, color: color?.withValues(alpha: 0.7) ?? Theme.of(context).colorScheme.onSurfaceVariant),
+        ],
+      ),
+    );
+  }
+}
+
+/// Marks the photo of someone who is live.
+class _LiveDot extends StatelessWidget {
+  const _LiveDot({required this.live, required this.child});
+  final bool live;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => !live
+      ? child
+      : Semantics(
+          label: 'Nadaje na żywo',
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              child,
+              Positioned(
+                right: -2,
+                bottom: -2,
+                child: Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0xfffa5252),
+                    border: Border.all(color: Theme.of(context).colorScheme.surface, width: 2),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+}
+
+/// Such as "2 godz. 5 min".
+String playedFor(Duration time) {
+  final (hours, minutes) = (time.inHours, time.inMinutes % 60);
+  if (time.inMinutes < 1) return 'od chwili';
+  return [if (hours > 0) '$hours godz.', if (minutes > 0) '$minutes min'].join(' ');
+}
+
+class _Game extends StatelessWidget {
+  const _Game({required this.name, required this.since, required this.onDark});
+  final String name;
+  final DateTime since;
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = onDark || Theme.of(context).brightness == Brightness.dark ? const Color(0xff8ce99a) : const Color(0xff2b8a3e);
+    return Tooltip(
+      message: 'Gra w $name, ${playedFor(DateTime.now().difference(since))}',
+      child: Row(
+        spacing: 5,
+        children: [
+          Icon(Icons.sports_esports_outlined, size: 15, color: color, semanticLabel: 'Gra w'),
+          Flexible(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: color),
             ),
           ),
         ],
@@ -137,41 +210,31 @@ class PeopleList extends StatelessWidget {
   }
 }
 
+/// What a person has the site open on, as icons.
 class _Devices extends StatelessWidget {
   const _Devices(this.devices, {required this.color});
   final List<({OnlineDevice device, int count})> devices;
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 10,
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 8,
     children: [
       for (final (:device, :count) in devices)
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 4,
-          children: [
-            Icon(
-              switch (device) {
-                OnlineDevice.web => Icons.language,
-                OnlineDevice.android => Icons.smartphone,
-                OnlineDevice.windows => Icons.window,
-                OnlineDevice.tv => Icons.tv,
-              },
-              size: 14,
-              color: color,
-            ),
-            Text(
-              switch (device) {
-                    OnlineDevice.web => 'Strona',
-                    OnlineDevice.android => 'Android',
-                    OnlineDevice.windows => 'Windows',
-                    OnlineDevice.tv => 'Telewizor',
-                  } +
-                  (count > 1 ? ' ×$count' : ''),
-              style: TextStyle(fontSize: 12, color: color),
-            ),
-          ],
+        Builder(
+          builder: (_) {
+            final (icon, name) = switch (device) {
+              OnlineDevice.web => (Icons.language, 'Strona'),
+              OnlineDevice.android => (Icons.android, 'Android'),
+              OnlineDevice.windows => (Icons.window, 'Windows'),
+              OnlineDevice.tv => (Icons.tv, 'Telewizor'),
+            };
+            return Tooltip(
+              message: count > 1 ? '$name ×$count' : name,
+              child: Icon(icon, size: 16, color: color),
+            );
+          },
         ),
     ],
   );

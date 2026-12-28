@@ -16,12 +16,20 @@
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
-  // Only the |main| window answers to another start of the app.
-  FlutterWindow(const flutter::DartProject& project, bool main);
+  // Only the |main| window answers to another start of the app. |hidden| starts
+  // it next to the clock. |command| is done as soon as the app can.
+  FlutterWindow(const flutter::DartProject& project, bool main, bool hidden,
+                int command);
   virtual ~FlutterWindow();
 
-  // The message another start of the app sends to the window that is open.
-  static UINT ShowMessage();
+  // What other programs can ask the open window for: another start of the app,
+  // or the plugin for OpenDeck in ../opendeck.
+  static constexpr int kCommandShow = 1;
+  static constexpr int kCommandScreen = 2;
+  static constexpr int kCommandCamera = 3;
+
+  // The message with one of the commands in its first parameter.
+  static UINT CommandMessage();
 
  protected:
   // Win32Window:
@@ -46,15 +54,23 @@ class FlutterWindow : public Win32Window {
 
   // The icon next to the clock. The main window always has it.
   void AddTrayIcon();
-  void SetTip();
   void ShowTrayMenu();
 
-  // The menu of the icon can end the sharing.
-  void SetSharing(bool sharing);
+  // Puts the picture and the text of the icon into |icon_|.
+  void DescribeIcon();
 
-  // A notification next to the clock. A click on it brings the window back.
+  // The icon turns red while the person is live, and the plugin for OpenDeck
+  // reads the same from the properties of the window.
+  void SetStatus(const flutter::EncodableMap& status);
+
+  // Tells the app what the person wants. It shows the window by itself, when
+  // the app is not ready for anything else.
+  void Command(int command);
+
+  // A notification next to the clock. A click on it brings the window back and
+  // tells the app about the |action|.
   void ShowNotice(const std::wstring& title, const std::wstring& text,
-                  bool quiet);
+                  bool quiet, const std::string& action);
 
   // Leaves only the icon. Another way to close the window for good is Quit().
   void Hide();
@@ -66,7 +82,15 @@ class FlutterWindow : public Win32Window {
   const bool main_;
   // Whether Windows took the icon.
   bool tray_ = false;
-  bool sharing_ = false;
+  // As told by the app: 0 cannot share, 1 can share, 2 connects, 3 is live with
+  // the screen, 4 with a camera.
+  int state_ = 0;
+  bool Sharing() const { return state_ >= 2; }
+  std::wstring tip_ = L"SATR";
+  std::string notice_action_;
+  // Whether the window waits next to the clock.
+  bool hidden_;
+  int command_;
   bool told_about_tray_ = false;
   NOTIFYICONDATAW icon_ = {};
 

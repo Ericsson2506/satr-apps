@@ -1,0 +1,46 @@
+{
+  "Name": "SATR",
+  "Description": "Udostępnianie ekranu i kamery w SATR jednym przyciskiem, z czerwonym znakiem, gdy nadajesz.",
+  "Author": "SATR",
+  "Version": "1.0.0",
+  "SDKVersion": 2,
+  "CodePathWin": "satr-opendeck.exe",
+  "Icon": "icons/plugin",
+  "Category": "SATR",
+  "CategoryIcon": "icons/category",
+  "URL": "https://github.com/Ericsson2506/satr-apps",
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Software": { "MinimumVersion": "6.0" },
+  "Actions": [
+    {
+      "UUID": "pl.wnryba.satr.screen",
+      "Name": "Ekran",
+      "Tooltip": "Zaczyna i kończy udostępnianie całego ekranu z ostatnimi ustawieniami",
+      "Icon": "icons/screen",
+      "States": [{ "Image": "icons/screen", "ShowTitle": false }],
+      "Controllers": ["Keypad"],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "pl.wnryba.satr.camera",
+      "Name": "Kamera",
+      "Tooltip": "Zaczyna i kończy nadawanie z kamery z ostatnimi ustawieniami",
+      "Icon": "icons/camera",
+      "States": [{ "Image": "icons/camera", "ShowTitle": false }],
+      "Controllers": ["Keypad"],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "pl.wnryba.satr.online",
+      "Name": "Online",
+      "Tooltip": "Pokazuje, ile osób jest online i ile streamów trwa, a naciśnięty otwiera SATR",
+      "Icon": "icons/online",
+      "States": [{ "Image": "icons/online", "ShowTitle": false }],
+      "Controllers": ["Keypad"],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    }
+  ]
+}

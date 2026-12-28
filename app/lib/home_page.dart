@@ -6,8 +6,11 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'api.dart';
 import 'device.dart';
+import 'games.dart';
 import 'notices.dart';
 import 'presence.dart';
+import 'settings.dart';
+import 'settings_page.dart';
 import 'share.dart';
 import 'share_dialog.dart';
 import 'stream_grid.dart';
@@ -21,6 +24,10 @@ import 'widgets.dart';
 
 const _refreshEvery = Duration(seconds: 5);
 const _checkUpdateEvery = Duration(hours: 6);
+
+// What a click on a notice leads to.
+const _askAction = 'ask-about-games';
+const _shareAction = 'share-game';
 
 // Asked once for each version until the app starts again.
 String _askedAbout = '';
@@ -49,10 +56,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// Whether the bar covers the streams. Without streams it is always there.
   bool _bar = false;
-  late final _presence = Presence(widget.api)
-    ..addListener(() {
-      if (mounted) setState(() {});
-    });
+  late final _presence = Presence(widget.api, game: _visibleGame)..addListener(_onPresence);
+
+  /// Only on a computer, once they are read.
+  AppSettings? _settings;
+  GameWatcher? _games;
+  final _gameNews = GameNews();
+  bool _askingAboutGames = false;
+  String _toldAboutGame = '';
+  Hotkey? _registered;
+  bool _starting = false;
+  bool _tookCommand = false;
+  Object? _status;
   late final _share = LiveShare(widget.api)..addListener(_onShare);
   bool _sharing = false;
   bool _present = false;
@@ -82,10 +97,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         setState(() => _hidden = hidden);
         unawaited(WakelockPlus.toggle(enable: _open.isNotEmpty && !hidden));
         _updatePresence();
-        if (!hidden) unawaited(_askToUpdate());
+        if (!hidden) unawaited(_askAboutGames().then((_) => _askToUpdate()));
       },
       onOpen: _openFromNotice,
+      onCommand: _runCommand,
+      onNotice: (action) {
+        if (action == _askAction) unawaited(_askAboutGames());
+        if (action == _shareAction) unawaited(_shareGame());
+      },
     );
+    if (isComputer) unawaited(_startComputer());
     unawaited(_startNotices());
     WidgetsBinding.instance.addObserver(this);
     _resume();
@@ -98,9 +119,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _timer?.cancel();
     _keyboard.dispose();
     _presence.dispose();
+    _settings?.removeListener(_onSettings);
+    _games?.dispose();
     stopListeningToDevice();
     _share.dispose();
-    if (isComputer) unawaited(setSharing(false));
+    if (isComputer) {
+      unawaited(setStatus(state: ComputerState.cannotShare, tip: 'SATR'));
+      unawaited(registerHotkey(key: 0, modifiers: 0));
+    }
     if (_open.isNotEmpty) unawaited(WakelockPlus.disable());
     if (_fullScreen) unawaited(setFullScreen(false));
     super.dispose();
@@ -117,17 +143,159 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused && !isComputer) _timer?.cancel();
   }
 
-  /// Someone is online with the app in front of them, or while they share something from the background.
+  /// Someone is online with the app in front of them, or while they share something from the background. On a computer the icon next to the clock is enough.
   void _updatePresence() {
     final watching = _watchedStream;
     _presence.watch(_hidden ? const [] : [..._open.map((stream) => stream.id), ?watching]);
-    if (_hidden && !_share.isActive) {
+    if (_hidden && !_share.isActive && !isComputer) {
       _presence.stop();
       _present = false;
     } else if (!_present) {
       _present = true;
       _presence.start();
     }
+  }
+
+  Future<void> _startComputer() async {
+    if (await isWindowHidden() && mounted) {
+      setState(() => _hidden = true);
+      _updatePresence();
+    }
+    await loadShareChoices();
+    final settings = await AppSettings.load();
+    if (!mounted) return;
+    _settings = settings..addListener(_onSettings);
+    _games = GameWatcher(widget.api, settings)..addListener(_onGame);
+    _onSettings();
+  }
+
+  void _onSettings() {
+    final settings = _settings!;
+    if (settings.hotkey != _registered) {
+      _registered = settings.hotkey;
+      unawaited(registerHotkey(key: _registered?.key ?? 0, modifiers: _registered?.modifiers ?? 0));
+    }
+    if (_share.isActive) unawaited(setPriority(settings.priority));
+    unawaited(_games!.refresh().catchError((_) {}));
+    _updateStatus();
+  }
+
+  Future<PlayedGame?> _visibleGame() async {
+    try {
+      await _games?.look();
+    } catch (error) {
+      // Without the game the person is still online.
+      debugPrint('No games: $error');
+    }
+    return _settings?.visible(_games?.game);
+  }
+
+  void _onGame() {
+    final settings = _settings!;
+    final game = _games!.game;
+    _updateStatus();
+    if (game == null || !mounted) return;
+    if (settings.showGames == null) {
+      if (_games!.supported != true || _toldAboutGame.isNotEmpty) return;
+      _toldAboutGame = game.key;
+      unawaited(showNotice(title: 'Grasz w ${game.name}', text: 'Pokazać to innym w SATR? Kliknij, żeby wybrać.', quiet: true, action: _askAction));
+      unawaited(_askAboutGames());
+    } else if (settings.offerGames && !_share.isActive && _account?.sharing == Sharing.allowed) {
+      unawaited(showNotice(title: 'Grasz w ${game.name}', text: 'Kliknij, żeby udostępnić tę grę.', quiet: true, action: _shareAction));
+    }
+  }
+
+  /// Nobody sees the games before the person agrees.
+  Future<void> _askAboutGames() async {
+    final settings = _settings;
+    if (settings == null || settings.showGames != null || _toldAboutGame.isEmpty || _askingAboutGames || _hidden) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    _askingAboutGames = true;
+    final show = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Pokazywać innym, w co grasz?'),
+        content: const SizedBox(
+          width: 400,
+          child: Text(
+            'Osoby zalogowane do SATR zobaczą nazwę gry i od kiedy grasz. O innych programach aplikacja nikomu nie mówi, a strona nie zapisuje historii. Zmienisz to w ustawieniach aplikacji.',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Nie pokazuj')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Pokazuj')),
+        ],
+      ),
+    );
+    _askingAboutGames = false;
+    // A click next to the dialog is no answer, so the question comes back after the next start.
+    if (show != null) settings.showGames = show;
+  }
+
+  Future<void> _shareGame() async {
+    if (_share.isActive || !mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    await _openShare(window: _games?.game?.window);
+  }
+
+  /// From a hotkey, the icon next to the clock, a shortcut or a button of OpenDeck.
+  Future<void> _runCommand(DeviceCommand command) async {
+    if (_starting) return;
+    if (_share.isActive) return _share.stop();
+    _starting = true;
+    var message = '';
+    try {
+      final account = await widget.api.account();
+      if (!mounted) return;
+      setState(() => _account = account);
+      message = account.sharing == Sharing.allowed
+          ? await shareAgain(_share, account, camera: command == DeviceCommand.shareCamera)
+          : 'To konto nie może teraz nadawać z tej aplikacji.';
+    } on SignedOutException catch (error) {
+      return widget.onSignedOut(notice: error.message);
+    } on ApiException catch (error) {
+      message = error.message;
+    } finally {
+      _starting = false;
+    }
+    if (message.isEmpty || !mounted) return;
+    await showWindow();
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 10)));
+  }
+
+  void _onPresence() {
+    if (!mounted) return;
+    setState(() {});
+    _updateStatus();
+    final (people, account) = (_presence.people, _account);
+    if (!isComputer || people == null || account == null) return;
+    final news = _gameNews.update(people, except: account.id);
+    if (news != null && _settings?.tellGames == true) unawaited(showNotice(title: news.title, text: news.text, quiet: true));
+  }
+
+  /// Tells the icon next to the clock and the plugin for OpenDeck how things are.
+  void _updateStatus() {
+    if (!isComputer || !mounted) return;
+    final state = switch (_share.state) {
+      ShareState.idle => _account?.sharing == Sharing.allowed ? ComputerState.idle : ComputerState.cannotShare,
+      ShareState.live => _share.isCamera ? ComputerState.liveCamera : ComputerState.liveScreen,
+      _ => ComputerState.connecting,
+    };
+    final online = _presence.people?.length ?? 0;
+    final live = _streams?.length ?? 0;
+    final game = _settings?.visible(_games?.game)?.name;
+    final tip = [
+      switch (state) {
+        ComputerState.liveScreen || ComputerState.liveCamera => 'SATR: nadajesz na żywo',
+        ComputerState.connecting => 'SATR: łączę…',
+        _ => online == 0 ? 'SATR' : 'SATR: online $online',
+      },
+      if (game != null) 'Grasz w $game',
+    ].join('\n');
+    final status = (state, online, live, tip);
+    if (status == _status) return;
+    _status = status;
+    unawaited(setStatus(state: state, tip: tip, online: online, live: live));
   }
 
   void _resume() {
@@ -254,6 +422,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _error = '';
       });
       _tellNews(_streams!, account);
+      _updateStatus();
+      if (isComputer && !_tookCommand) {
+        _tookCommand = true;
+        if (await takeCommand() case final command?) unawaited(_runCommand(command));
+      }
       unawaited(_showNews().then((_) => _askAboutNotices()));
     } on SignedOutException catch (error) {
       if (mounted) widget.onSignedOut(notice: error.message);
@@ -285,9 +458,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _sharing = _share.isActive;
       _updatePresence();
       if (_share.isCamera) unawaited(setFilming(_sharing));
-      if (isComputer) unawaited(setSharing(_sharing));
+      if (isComputer) unawaited(setPriority(_sharing ? _settings?.priority ?? 0 : 0));
       if (isComputer && _share.error.isNotEmpty) unawaited(showWindow());
     }
+    _updateStatus();
     if (_share.error != _shareError) {
       _shareError = _share.error;
       if (_shareError.isNotEmpty) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_shareError), duration: const Duration(seconds: 10)));
@@ -324,7 +498,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     builder: (_) => UpdateDialog(api: widget.api, file: update, beforeInstall: _share.stop),
   );
 
-  Future<void> _openShare() async {
+  Future<void> _openShare({String? window}) async {
     // The role may have changed since the start.
     final Account account;
     try {
@@ -339,7 +513,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     setState(() => _account = account);
     await showDialog<void>(
       context: context,
-      builder: (_) => ShareDialog(share: _share, account: account, onSignInAgain: _signOut),
+      builder: (_) => ShareDialog(share: _share, account: account, onSignInAgain: _signOut, window: window),
     );
     if (mounted) _keyboard.requestFocus();
   }
@@ -404,16 +578,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 unawaited(_checkUpdateNow());
               },
             ),
-            SwitchListTile(
-              secondary: const Icon(Icons.notifications_outlined),
-              title: const Text('Powiadomienia o streamach'),
-              subtitle: Text(isComputer ? 'Także gdy okno jest zamknięte, a SATR działa przy zegarze' : 'Także przy zamkniętej aplikacji'),
-              value: _notices ?? false,
-              onChanged: (on) {
-                Navigator.of(context).pop();
-                unawaited(_setNotices(on));
-              },
-            ),
+            if (isComputer)
+              ListTile(
+                leading: const Icon(Icons.settings_outlined),
+                title: const Text('Ustawienia aplikacji'),
+                subtitle: const Text('Gry, powiadomienia, skrót klawiszowy, OpenDeck'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  _openSettings();
+                },
+              )
+            else
+              SwitchListTile(
+                secondary: const Icon(Icons.notifications_outlined),
+                title: const Text('Powiadomienia o streamach'),
+                subtitle: const Text('Także przy zamkniętej aplikacji'),
+                value: _notices ?? false,
+                onChanged: (on) {
+                  Navigator.of(context).pop();
+                  unawaited(_setNotices(on));
+                },
+              ),
             if (!isComputer)
               ListTile(
                 leading: const Icon(Icons.qr_code_scanner),
@@ -433,6 +618,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               },
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  void _openSettings() {
+    final (settings, games) = (_settings, _games);
+    if (settings == null || games == null) return;
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SettingsPage(
+            settings: settings,
+            games: games,
+            sharing: () => _share.isActive,
+            streamNotices: _notices ?? true,
+            onStreamNotices: (on) {
+              _notices = on;
+              unawaited(saveNotices(on));
+            },
+          ),
         ),
       ),
     );

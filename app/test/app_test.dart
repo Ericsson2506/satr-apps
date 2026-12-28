@@ -403,7 +403,12 @@ void main() {
           {'device': 'fridge', 'count': 1},
         ],
       }),
-      Person.fromJson({'userId': 2, 'displayName': 'Kuba'}),
+      Person.fromJson({
+        'userId': 2,
+        'displayName': 'Kuba',
+        'streaming': true,
+        'game': {'name': 'Cyberpunk 2077', 'since': DateTime.now().subtract(const Duration(minutes: 65, seconds: 9)).millisecondsSinceEpoch + .5},
+      }),
     ];
     await tester.pumpWidget(
       MaterialApp(
@@ -412,10 +417,13 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Strona'), findsOneWidget);
-    expect(find.text('Android ×2'), findsOneWidget);
-    expect(find.byType(Icon), findsNWidgets(2));
+    expect(find.byTooltip('Strona'), findsOneWidget);
+    expect(find.byTooltip('Android ×2'), findsOneWidget);
     expect(find.text('Kuba'), findsOneWidget);
+    expect(find.text('Cyberpunk 2077'), findsOneWidget);
+    expect(find.byTooltip('Gra w Cyberpunk 2077, 1 godz. 5 min'), findsOneWidget);
+    expect(find.byType(Icon), findsNWidgets(3));
+    expect(find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.label == 'Nadaje na żywo'), findsOneWidget);
   });
 
   testWidgets('only live streams are listed', (tester) async {

@@ -40,6 +40,25 @@ class LiveNews {
   }
 }
 
+/// Compares each list of people with the one before and says who has started to play something.
+class GameNews {
+  Map<int, String?>? _known;
+
+  ({String title, String text})? update(List<Person> people, {required int except}) {
+    final before = _known;
+    // Someone who goes away for a moment does not start again.
+    _known = {...?before, for (final person in people) person.id: person.game?.name};
+    if (before == null) return null;
+    final started = [
+      for (final person in people)
+        if (person.id != except && person.game != null && person.game!.name != before[person.id]) person,
+    ];
+    if (started.isEmpty) return null;
+    if (started.length == 1) return (title: '${started.single.name} zaczyna grać', text: started.single.game!.name);
+    return (title: 'Nowe gry', text: started.map((person) => '${person.name}: ${person.game!.name}').join('\n'));
+  }
+}
+
 /// One notice for everything that has just changed, or null when that is nothing.
 ({String title, String text, bool quiet})? describeNews(List<LiveStream> started, List<LiveStream> ended) {
   final streams = started.isNotEmpty ? started : ended;

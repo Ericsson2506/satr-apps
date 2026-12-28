@@ -36,6 +36,9 @@ jobs:
         if: steps.webrtc.outputs.cache-hit != 'true'
         run: .\windows\webrtc\build.ps1
 
+      - name: Build the plugin for OpenDeck
+        run: .\windows\opendeck\build.ps1
+
       - name: Build the app for the test
         run: flutter build windows --release --dart-define=SERVER=http://127.0.0.1:4004
       - name: Install a camera for the test
@@ -54,10 +57,10 @@ jobs:
           # OBS writes its size here when it runs. Without it the camera offers no pictures at all.
           Set-Content "$env:APPDATA\obs-virtualcam.txt" '1280x720x333333' -Encoding ascii -NoNewline
       - name: Watch test streams, share the screen and a camera
-        timeout-minutes: 14
+        timeout-minutes: 18
         run: |
           New-Item -ItemType Directory "$env:RUNNER_TEMP\stream" | Out-Null
-          Copy-Item smoke\browser-stream.js "$env:RUNNER_TEMP\stream"
+          Copy-Item smoke\browser-stream.js, smoke\opendeck.js "$env:RUNNER_TEMP\stream"
           npm install --silent --prefix "$env:RUNNER_TEMP\stream" ws playwright-core
           $env:STREAM_HOST = '127.0.0.1'
           # The machine has no graphics card, so the encoder of Windows stands in for one.
@@ -70,7 +73,7 @@ jobs:
           Start-Process node smoke\site.js -RedirectStandardOutput "$env:RUNNER_TEMP\site.log"
           Start-Process node "$env:RUNNER_TEMP\stream\browser-stream.js" -RedirectStandardOutput "$env:RUNNER_TEMP\stream.log" -RedirectStandardError "$env:RUNNER_TEMP\stream-errors.log"
           Start-Sleep 8
-          .\smoke\run.ps1 -App (Resolve-Path build\windows\x64\runner\Release\satr.exe) -SiteLog "$env:RUNNER_TEMP\site.log" -StreamLog "$env:RUNNER_TEMP\stream.log" -UpdateMark $env:UPDATE_MARK
+          .\smoke\run.ps1 -App (Resolve-Path build\windows\x64\runner\Release\satr.exe) -SiteLog "$env:RUNNER_TEMP\site.log" -StreamLog "$env:RUNNER_TEMP\stream.log" -UpdateMark $env:UPDATE_MARK -Tools "$env:RUNNER_TEMP\stream"
       - if: always()
         run: Get-Content "$env:RUNNER_TEMP\site.log", "$env:RUNNER_TEMP\stream.log", "$env:RUNNER_TEMP\stream-errors.log" -ErrorAction SilentlyContinue
 
@@ -89,7 +92,7 @@ jobs:
           Start-Process $setup.FullName '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
           $folder = "$env:LOCALAPPDATA\Programs\SATR"
           Get-ChildItem $folder | Format-Table Name, Length
-          foreach ($file in 'satr.exe', 'libwebrtc.dll', 'msvcp140.dll', 'vcruntime140_1.dll') { if (!(Test-Path "$folder\$file")) { throw "$file is missing" } }
+          foreach ($file in 'satr.exe', 'pl.wnryba.satr.streamDeckPlugin', 'libwebrtc.dll', 'msvcp140.dll', 'vcruntime140_1.dll') { if (!(Test-Path "$folder\$file")) { throw "$file is missing" } }
           if ((Get-FileHash "$folder\libwebrtc.dll").Hash -ne (Get-FileHash windows\webrtc\out\libwebrtc.dll).Hash) { throw 'The installer has another libwebrtc.dll' }
           $app = Start-Process "$folder\satr.exe" -PassThru
           Start-Sleep 6
@@ -106,6 +109,7 @@ jobs:
           Start-Process "$folder\unins000.exe" '/VERYSILENT' -Wait
           Start-Sleep 3
           if (Test-Path "$folder\satr.exe") { throw 'The app was not removed' }
+          if ((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).SATR) { throw 'Windows would still start the removed app' }
       # A single file is published as it is, without a zip around it.
       - uses: actions/upload-artifact@v7
         with:

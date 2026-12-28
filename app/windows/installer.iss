@@ -37,6 +37,10 @@ Type: filesandordirs; Name: "{app}\data"
 [Files]
 Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[Registry]
+; The app itself writes that it starts with Windows. This only takes it back when the app is removed.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "SATR"; ValueType: none; Flags: uninsdeletevalue
+
 [Icons]
 Name: "{autoprograms}\SATR"; Filename: "{app}\satr.exe"
 Name: "{autodesktop}\SATR"; Filename: "{app}\satr.exe"; Tasks: desktopicon

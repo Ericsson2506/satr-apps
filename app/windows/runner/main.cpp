@@ -31,20 +31,36 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
         return argument.rfind("--stream=", 0) == 0;
       });
 
+  const auto has = [&command_line_arguments](const char* argument) {
+    return std::find(command_line_arguments.begin(),
+                     command_line_arguments.end(),
+                     argument) != command_line_arguments.end();
+  };
+  // Windows starts the app this way, see system.cpp.
+  const bool hidden = has("--hidden");
+  // For shortcuts and for programs with buttons of their own.
+  const int command = has("--share")          ? FlutterWindow::kCommandScreen
+                      : has("--share-camera") ? FlutterWindow::kCommandCamera
+                                              : FlutterWindow::kCommandShow;
+
   // The main window is open once. It may be hidden while it shares the screen.
   HANDLE only = nullptr;
   if (!stream_window) {
     only = ::CreateMutexW(nullptr, TRUE, L"Local\\pl.wnryba.satr");
     if (::GetLastError() == ERROR_ALREADY_EXISTS) {
       ::AllowSetForegroundWindow(ASFW_ANY);
-      ::PostMessageW(HWND_BROADCAST, FlutterWindow::ShowMessage(), 0, 0);
+      if (!hidden || command != FlutterWindow::kCommandShow) {
+        ::PostMessageW(HWND_BROADCAST, FlutterWindow::CommandMessage(),
+                       command, 0);
+      }
       return EXIT_SUCCESS;
     }
   }
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
-  FlutterWindow window(project, !stream_window);
+  FlutterWindow window(project, !stream_window, hidden && !stream_window,
+                       command);
   // Windows for streams do not cover each other.
   const unsigned int step =
       stream_window ? 40 + ::GetCurrentProcessId() / 4 % 8 * 30 : 10;

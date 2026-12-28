@@ -29,8 +29,64 @@ Future<T?> _call<T>(String method, [Object? argument]) async {
   }
 }
 
-/// Tells the icon next to the clock whether its menu can end the sharing.
-Future<void> setSharing(bool on) => _call('setSharing', on);
+/// What the icon next to the clock and a button of OpenDeck show.
+enum ComputerState { cannotShare, idle, connecting, liveScreen, liveCamera }
+
+/// The [tip] is the text of the icon. [live] counts the streams that can be watched.
+Future<void> setStatus({required ComputerState state, required String tip, int online = 0, int live = 0}) =>
+    _call('setStatus', {'state': state.index, 'tip': tip, 'online': online, 'live': live});
+
+/// Whether the window waits next to the clock, as after the start of Windows.
+Future<bool> isWindowHidden() async => await _call<bool>('isHidden') ?? false;
+
+/// What a shortcut, a hotkey or a button of OpenDeck asks for. It ends the sharing when something is shared already.
+enum DeviceCommand { shareScreen, shareCamera }
+
+DeviceCommand? _command(Object? number) => switch (number) {
+  2 => DeviceCommand.shareScreen,
+  3 => DeviceCommand.shareCamera,
+  _ => null,
+};
+
+/// The command that started the app, once.
+Future<DeviceCommand?> takeCommand() async => _command(await _call<int>('takeCommand'));
+
+/// A program with a window. The [window] is the number that sharing knows it by.
+typedef RunningProgram = ({String window, String title, String path, int seconds});
+
+/// The one on top comes first.
+Future<List<RunningProgram>> runningPrograms() async => [
+  for (final item in await _call<List<Object?>>('programs') ?? const [])
+    if (item case {'window': final String window, 'title': final String title, 'path': final String path, 'seconds': final int seconds})
+      (window: window, title: title, path: path, seconds: seconds),
+];
+
+/// The folder of Steam, empty without it, and the games of GOG.
+Future<({String steam, List<({String id, String name, String folder})> gog})> gameShops() async {
+  final answer = await _call<Map<Object?, Object?>>('gameShops') ?? const {};
+  return (
+    steam: answer['steam'] as String? ?? '',
+    gog: [
+      for (final item in answer['gog'] as List? ?? const [])
+        if (item case {'id': final String id, 'name': final String name, 'folder': final String folder}) (id: id, name: name, folder: folder),
+    ],
+  );
+}
+
+Future<bool> startsWithWindows() async => await _call<bool>('startsWithWindows') ?? false;
+
+Future<void> setStartsWithWindows(bool on) => _call('setStartsWithWindows', on);
+
+/// See SetPriority in windows/runner/system.h. Returns false when the graphics card did not agree.
+Future<bool> setPriority(int level) async => await _call<bool>('setPriority', level) ?? true;
+
+/// Takes the key also when another program is in front. A [key] of 0 gives it back. Returns false when another program has it.
+Future<bool> registerHotkey({required int key, required int modifiers}) async => await _call<bool>('setHotkey', {'key': key, 'modifiers': modifiers}) ?? false;
+
+/// The file with the plugin for OpenDeck, which is installed with the app.
+final openDeckPlugin = File('${File(Platform.resolvedExecutable).parent.path}\\pl.wnryba.satr.streamDeckPlugin');
+
+Future<void> showInExplorer(File file) => Process.start('explorer.exe', ['/select,', file.path], mode: ProcessStartMode.detached);
 
 /// Brings the window back when it was hidden.
 Future<void> showWindow() => _call('showWindow');
@@ -53,13 +109,23 @@ Future<bool> shrinkPicture() async => await _phone.invokeMethod<bool>('shrinkPic
 /// [onStop] ends the sharing from outside the app: the icon next to the clock, or the notification of a phone.
 /// [onHidden] follows the window of a computer, which stays open without being seen.
 /// [onOpen] gives the stream chosen in a notification of a phone.
-void listenToDevice({required Future<void> Function() onStop, required void Function(bool hidden) onHidden, required void Function(int stream) onOpen}) =>
-    (isComputer ? _window : _phone).setMethodCallHandler((call) async {
-      if (call.method == 'stopSharing') await onStop();
-      if (call.method == 'hidden') onHidden(call.arguments == true);
-      if (call.method == 'smallPicture') smallPicture.value = call.arguments == true;
-      if (call.method == 'openStream') onOpen(call.arguments as int);
-    });
+/// [onCommand] and [onNotice], which gives the action of a clicked notice, are only for computers.
+void listenToDevice({
+  required Future<void> Function() onStop,
+  required void Function(bool hidden) onHidden,
+  required void Function(int stream) onOpen,
+  required void Function(DeviceCommand command) onCommand,
+  required void Function(String action) onNotice,
+}) => (isComputer ? _window : _phone).setMethodCallHandler((call) async {
+  if (call.method == 'stopSharing') await onStop();
+  if (call.method == 'hidden') onHidden(call.arguments == true);
+  if (call.method == 'smallPicture') smallPicture.value = call.arguments == true;
+  if (call.method == 'openStream') onOpen(call.arguments as int);
+  if (call.method == 'noticeOpened') onNotice(call.arguments as String);
+  if (call.method == 'command') {
+    if (_command(call.arguments) case final command?) onCommand(command);
+  }
+});
 
 void stopListeningToDevice() => (isComputer ? _window : _phone).setMethodCallHandler(null);
 
@@ -74,8 +140,9 @@ Future<void> startNotices(String server) => _phone.invokeMethod('startNotices', 
 
 Future<void> stopNotices() => _phone.invokeMethod('stopNotices');
 
-/// Shows a notification of a computer, unless the window is in front.
-Future<void> showNotice({required String title, required String text, required bool quiet}) => _call('showNotice', {'title': title, 'text': text, 'quiet': quiet});
+/// Shows a notification of a computer, unless the window is in front. A click brings the window back and gives the [action].
+Future<void> showNotice({required String title, required String text, required bool quiet, String action = ''}) =>
+    _call('showNotice', {'title': title, 'text': text, 'quiet': quiet, 'action': action});
 
 /// Starts the downloaded file. On a computer the app closes, and the installer opens it again.
 Future<void> installUpdate(String path) async {
