@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show FileSystemException;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,7 @@ import 'api.dart';
 import 'deck_plugin.dart';
 import 'device.dart';
 import 'games.dart';
+import 'log.dart';
 import 'notices.dart';
 import 'presence.dart';
 import 'settings.dart';
@@ -611,6 +613,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 },
               ),
             ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: const Text('Pobierz logi'),
+              subtitle: const Text('Plik pomaga znaleźć przyczynę problemów'),
+              onTap: () {
+                Navigator.of(context).pop();
+                unawaited(_saveLog());
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.logout),
               title: Text(isComputer ? 'Wyloguj ten komputer' : 'Wyloguj ten telefon'),
               onTap: () {
@@ -644,6 +655,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
       ),
     );
+  }
+
+  Future<void> _saveLog() async {
+    String message;
+    try {
+      message = 'Zapisano w pobranych plikach: ${await saveLog()}';
+    } on FileSystemException catch (error) {
+      writeLog('The log was not saved: $error');
+      message = 'Nie udało się zapisać logów. ${error.message}'.trim();
+    }
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _checkUpdateNow() async {

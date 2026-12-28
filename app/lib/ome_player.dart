@@ -6,14 +6,24 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'api.dart';
+import 'log.dart';
 
 enum PlayerStatus { connecting, playing, waiting, signedOut }
 
 /// Tried in this order. By default the server offers direct connections. "relay" goes through its TCP relay,
 /// for networks that block the rest; versions before 0.21 called it "tcp".
-const _transports = ['', 'relay', 'tcp'];
+/// The first is tried twice: the server gives each connection its next port, and one of them may be closed.
+const _transports = ['', '', 'relay', 'tcp'];
 
-const _connectTimeout = Duration(seconds: 10);
+/// For the server to answer.
+const _answerTimeout = Duration(seconds: 10);
+
+/// For a way to the server. A good one is found in less than a second.
+const _routeTimeout = Duration(seconds: 4);
+
+/// For the picture once there is a way. It can start only with a key frame, and some programs send them every ten seconds or less often.
+const _pictureTimeout = Duration(seconds: 25);
+const _reportEvery = Duration(seconds: 5);
 const _lostAfter = Duration(seconds: 5);
 
 /// How long to wait before the next attempt.
@@ -39,6 +49,26 @@ String withStereo(String sdp) {
   });
 }
 
+/// The state of the picture in one line of the log. All counts are since the start of the connection.
+String playbackLine(Iterable<StatsReport> reports) {
+  final parts = <String>[];
+  for (final report in reports) {
+    final values = report.values;
+    if (report.type == 'inbound-rtp' && values['kind'] == 'video') {
+      for (final name in const [
+        'frameWidth', 'frameHeight', 'framesPerSecond', 'framesDecoded', 'framesDropped', 'keyFramesDecoded', 'freezeCount', 'totalFreezesDuration', //
+        'packetsReceived', 'packetsLost', 'retransmittedPacketsReceived', 'nackCount', 'pliCount', 'jitter', 'jitterBufferDelay', 'jitterBufferEmittedCount',
+        'totalDecodeTime', 'bytesReceived', 'decoderImplementation',
+      ]) {
+        if (values[name] != null) parts.add('$name=${values[name]}');
+      }
+    } else if (report.type == 'candidate-pair' && values['nominated'] == true && values['currentRoundTripTime'] != null) {
+      parts.add('roundTrip=${values['currentRoundTripTime']}');
+    }
+  }
+  return parts.join(' ');
+}
+
 /// Plays one stream and connects again after every break, until it is disposed.
 class OmePlayer extends ChangeNotifier {
   OmePlayer(this._api, this._stream);
@@ -60,6 +90,8 @@ class OmePlayer extends ChangeNotifier {
   /// Grows with each connection, so late events of an old one are ignored.
   int _generation = 0;
   Timer? _timer;
+  Timer? _reports;
+  final _sinceStart = Stopwatch();
   WebSocketChannel? _socket;
   RTCPeerConnection? _peer;
   MediaStream? _media;
@@ -108,6 +140,7 @@ class OmePlayer extends ChangeNotifier {
   Future<void> _close() async {
     _generation++;
     _timer?.cancel();
+    _reports?.cancel();
     final socket = _socket;
     final peer = _peer;
     _socket = null;
@@ -119,8 +152,25 @@ class OmePlayer extends ChangeNotifier {
     await peer?.dispose();
   }
 
+  void _log(String text) => writeLog('[${_stream.id} ${_stream.name}] $text');
+
+  /// The way to the server did not work. Another is tried at once, and after all of them there is a break.
+  void _tryNextRoute() {
+    if (!_active || _disposed) return;
+    _log('no route, transport "${_transports[_transport]}"');
+    _transport = (_transport + 1) % _transports.length;
+    if (_transport == 0) return _retry('Nie ma połączenia z serwerem streamów. Próbuję dalej…');
+    unawaited(_connect());
+  }
+
+  Future<void> _report(RTCPeerConnection peer, bool Function() current) async {
+    final reports = await peer.getStats();
+    if (current()) _log(playbackLine(reports));
+  }
+
   void _retry(String text) {
     if (!_active || _disposed) return;
+    _log('again in ${retryDelay(_attempt).inSeconds} s: $text');
     unawaited(_close());
     _set(PlayerStatus.waiting, text);
     _timer = Timer(retryDelay(_attempt++), () => unawaited(_connect()));
@@ -132,6 +182,10 @@ class OmePlayer extends ChangeNotifier {
     final generation = _generation;
     bool current() => generation == _generation && _active && !_disposed;
     if (status != PlayerStatus.waiting) _set(PlayerStatus.connecting);
+    _sinceStart
+      ..reset()
+      ..start();
+    _log('connecting, transport "${_transports[_transport]}"');
 
     try {
       // A person who shares the screen again after a break gets a new address under the same stream.
@@ -144,11 +198,8 @@ class OmePlayer extends ChangeNotifier {
 
       final socket = WebSocketChannel.connect(signallingUrl(fresh.url, token, _transports[_transport]));
       _socket = socket;
-      _timer = Timer(_connectTimeout, () {
-        if (!current()) return;
-        // The server answered, but the picture did not get through: another way may work.
-        if (_peer != null) _transport = (_transport + 1) % _transports.length;
-        _retry('Serwer streamów nie odpowiada. Próbuję dalej…');
+      _timer = Timer(_answerTimeout, () {
+        if (current()) _retry('Serwer streamów nie odpowiada. Próbuję dalej…');
       });
       socket.stream.listen(
         (data) => unawaited(_onMessage(data, socket, current)),
@@ -216,14 +267,18 @@ class OmePlayer extends ChangeNotifier {
     renderer.onFirstFrameRendered = () {
       if (!current()) return;
       _timer?.cancel();
+      _log('picture after ${_sinceStart.elapsedMilliseconds} ms');
+      _reports?.cancel();
+      _reports = Timer.periodic(_reportEvery, (_) => unawaited(_report(peer, current).catchError((Object error) => _log('no report: $error'))));
       _attempt = 0;
       _set(PlayerStatus.playing);
     };
     peer.onIceConnectionState = (state) {
       if (!current()) return;
+      _log('${state.name} after ${_sinceStart.elapsedMilliseconds} ms');
       switch (state) {
         case RTCIceConnectionState.RTCIceConnectionStateFailed:
-          _transport = (_transport + 1) % _transports.length;
+          if (status != PlayerStatus.playing) return _tryNextRoute();
           _retry('Połączenie się zerwało. Łączę ponownie…');
         case RTCIceConnectionState.RTCIceConnectionStateDisconnected:
           // Short breaks, such as moving between Wi-Fi and mobile data, often end by themselves.
@@ -232,11 +287,25 @@ class OmePlayer extends ChangeNotifier {
             if (current()) _retry('Połączenie się zerwało. Łączę ponownie…');
           });
         case RTCIceConnectionState.RTCIceConnectionStateConnected || RTCIceConnectionState.RTCIceConnectionStateCompleted:
-          if (status == PlayerStatus.playing) _timer?.cancel();
+          _timer?.cancel();
+          if (status == PlayerStatus.playing) return;
+          _timer = Timer(_pictureTimeout, () {
+            if (current()) _retry('Serwer nie przysyła obrazu. Łączę ponownie…');
+          });
         default:
       }
     };
 
+    _timer?.cancel();
+    _timer = Timer(_routeTimeout, () {
+      if (current()) _tryNextRoute();
+    });
+    // "candidate:1 1 UDP 50 192.168.1.2 10000 typ host": the port shows which one is closed.
+    final routes = [
+      for (final candidate in (offer['candidates'] as List? ?? const []))
+        if ('${(candidate as Map)['candidate']}'.split(' ') case [_, _, final protocol, _, _, final port, ...]) '$protocol $port',
+    ];
+    _log('answer after ${_sinceStart.elapsedMilliseconds} ms, ways: ${routes.join(', ')}${relays.isEmpty ? '' : ', relay'}');
     final sdp = offer['sdp'] as Map<String, dynamic>;
     await peer.setRemoteDescription(RTCSessionDescription(sdp['sdp'] as String, sdp['type'] as String));
     final answer = await peer.createAnswer();

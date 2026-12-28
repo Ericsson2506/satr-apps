@@ -142,6 +142,17 @@ sleep 6
 shot scanner
 adb shell input keyevent KEYCODE_BACK
 
+# The log goes to the downloads of the phone, without addresses.
+tap 'Konto' || fail 'no account menu after the scanner'
+tap 'Pobierz logi' || fail 'no log in the account menu'
+saved() { adb shell 'cat /sdcard/Download/satr-logi-*.txt' > saved-log.txt 2> /dev/null && [ -s saved-log.txt ]; }
+wait_for 20 saved || fail 'the log was not saved'
+shot log
+grep -m3 'picture after' saved-log.txt || fail 'the log does not say when the picture came'
+grep -m1 'framesDecoded=' saved-log.txt || fail 'the log does not describe the picture'
+grep -q '=== Android' saved-log.txt || fail 'the log has no messages of Android'
+grep -nE '10\.0\.2\.[0-9]+|wss?://' saved-log.txt && fail 'the log has addresses'
+
 tap 'Udostępnij ekran' || fail 'no button for sharing'
 sleep 2
 shot share

@@ -9,6 +9,7 @@ import 'api.dart';
 import 'deck_plugin.dart';
 import 'device.dart';
 import 'home_page.dart';
+import 'log.dart';
 import 'login_page.dart';
 import 'stream_window.dart';
 import 'theme.dart';
@@ -18,6 +19,7 @@ const _tokenKey = 'token';
 
 Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
+  startLog();
   if (defaultTargetPlatform == TargetPlatform.android) {
     // Streams play like films: at the media volume and with no phone call processing.
     await WebRTC.initialize(options: {'androidAudioConfiguration': AndroidAudioConfiguration.media.toMap(), 'bypassVoiceProcessing': true});

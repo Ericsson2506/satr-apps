@@ -24,6 +24,7 @@ import io.flutter.plugin.common.MethodChannel
 import org.webrtc.CapturerObserver
 import org.webrtc.SurfaceTextureHelper
 import org.webrtc.audio.JavaAudioDeviceModule
+import kotlin.concurrent.thread
 
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
@@ -154,8 +155,17 @@ class MainActivity : FlutterActivity() {
             }
             "setPicture" -> result.success(smallPicture.set(call.arguments as Double?))
             "shrinkPicture" -> result.success(smallPicture.show())
+            "deviceLog" -> inBackground(result) { PhoneLog.read(this) }
+            "saveToDownloads" -> inBackground(result) { PhoneLog.save(this, call.argument<String>("name")!!, call.argument<String>("text")!!) }
             "installUpdate" -> updater.install(call.arguments as String, result)
             else -> result.notImplemented()
+        }
+    }
+
+    private fun inBackground(result: MethodChannel.Result, work: () -> Any?) {
+        thread {
+            val answer = runCatching(work)
+            runOnUiThread { answer.fold({ result.success(it.takeIf { value -> value !is Unit }) }, { result.error("log", it.message, null) }) }
         }
     }
 

@@ -5,8 +5,14 @@ import { retryDelay, signallingUrl, streamKey, withStereo } from './rules.js';
  * Tried in this order. By default the server offers direct connections. "relay" goes through its TCP relay,
  * for networks that block the rest; versions before 0.21 called it "tcp".
  */
-const TRANSPORTS = ['', 'relay', 'tcp'];
-const CONNECT_TIMEOUT = 12000;
+// The first is tried twice: the server gives each connection its next port, and one of them may be closed.
+const TRANSPORTS = ['', '', 'relay', 'tcp'];
+/** For the server to answer. */
+const ANSWER_TIMEOUT = 12000;
+/** For a way to the server. A good one is found in less than a second. */
+const ROUTE_TIMEOUT = 5000;
+/** For the picture once there is a way. It starts only with a key frame, which may come rarely. */
+const PICTURE_TIMEOUT = 25000;
 const LOST_AFTER = 5000;
 
 /** Plays one stream and connects again after every break, until it is stopped. */
@@ -89,11 +95,8 @@ export class Player {
             const socket = new WebSocket(signallingUrl(fresh.stream_url, token, TRANSPORTS[this.transport]));
             this.socket = socket;
             this.timer = setTimeout(() => {
-                if (!current()) return;
-                // The server answered, but the picture did not get through: another way may work.
-                if (this.peer) this.nextTransport();
-                this.retry('Serwer streamów nie odpowiada. Próbuję dalej…');
-            }, CONNECT_TIMEOUT);
+                if (current()) this.retry('Serwer streamów nie odpowiada. Próbuję dalej…');
+            }, ANSWER_TIMEOUT);
             let opened = false;
             socket.onopen = () => {
                 opened = true;
@@ -115,8 +118,11 @@ export class Player {
         }
     }
 
-    nextTransport() {
+    /** The way to the server did not work. Another is tried at once, and after all of them there is a break. */
+    tryNextRoute() {
         this.transport = (this.transport + 1) % TRANSPORTS.length;
+        if (this.transport === 0) return this.retry('Nie ma połączenia z serwerem streamów. Próbuję dalej…');
+        this.connect();
     }
 
     async receive(data, socket, current) {
@@ -146,16 +152,21 @@ export class Player {
             if (!current()) return;
             const state = peer.iceConnectionState;
             if (state === 'failed') {
-                this.nextTransport();
+                if (this.state !== 'playing') return this.tryNextRoute();
                 this.retry('Połączenie się zerwało. Łączę ponownie…');
             } else if (state === 'disconnected') {
                 // Short breaks often end by themselves.
                 clearTimeout(this.timer);
                 this.timer = setTimeout(() => current() && this.retry('Połączenie się zerwało. Łączę ponownie…'), LOST_AFTER);
-            } else if ((state === 'connected' || state === 'completed') && this.state === 'playing') {
+            } else if (state === 'connected' || state === 'completed') {
                 clearTimeout(this.timer);
+                if (this.state === 'playing') return;
+                this.timer = setTimeout(() => current() && this.retry('Serwer nie przysyła obrazu. Łączę ponownie…'), PICTURE_TIMEOUT);
             }
         };
+
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => current() && this.tryNextRoute(), ROUTE_TIMEOUT);
 
         await peer.setRemoteDescription(offer.sdp);
         const answer = await peer.createAnswer();

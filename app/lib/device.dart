@@ -178,6 +178,24 @@ Future<void> detachFromCapture() => _phone.invokeMethod('detachFromCapture');
 
 Future<void> stopShareService() => _phone.invokeMethod('stopShareService');
 
+/// What Android knows about the app: the phone, why the app ended before, and the messages of the player and the decoder.
+Future<String> deviceLog() async => isComputer ? '' : await _phone.invokeMethod<String>('deviceLog') ?? '';
+
+/// Throws a [FileSystemException] when the file cannot be saved.
+Future<void> saveToDownloads(String name, String text) async {
+  if (isComputer) {
+    final home = Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'] ?? '.';
+    final downloads = Directory('$home${Platform.pathSeparator}Downloads');
+    await File('${downloads.existsSync() ? downloads.path : home}${Platform.pathSeparator}$name').writeAsString(text);
+  } else {
+    try {
+      await _phone.invokeMethod<void>('saveToDownloads', {'name': name, 'text': text});
+    } on PlatformException catch (error) {
+      throw FileSystemException(error.message ?? '', name);
+    }
+  }
+}
+
 /// Leaves the app without ending it.
 Future<void> moveToBack() => _phone.invokeMethod('moveToBack');
 
