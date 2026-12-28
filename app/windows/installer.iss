@@ -29,8 +29,9 @@ Name: "pl"; MessagesFile: "compiler:Languages\Polish.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-; Offered only to those who have OpenDeck. The settings of the app can add and remove the buttons later.
-Name: "opendeck"; Description: "Dodaj przyciski SATR do OpenDeck"; GroupDescription: "OpenDeck:"; Flags: unchecked; Check: HasOpenDeck
+; Offered only to those who have the program. The settings of the app can add and remove the buttons later.
+Name: "opendeck"; Description: "Dodaj do OpenDeck"; GroupDescription: "Przyciski SATR:"; Flags: unchecked; Check: HasOpenDeck
+Name: "hubdeck"; Description: "Dodaj do HubDeck"; GroupDescription: "Przyciski SATR:"; Flags: unchecked; Check: HasHubDeck
 
 [InstallDelete]
 ; Files of the previous version that the new one may not have.
@@ -41,12 +42,14 @@ Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignore
 
 ; Not in an update, because the app keeps the buttons new by itself, and the person may have removed them.
 Source: "..\build\windows\x64\runner\Release\opendeck\*"; DestDir: "{userappdata}\opendeck\plugins"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: opendeck; Check: not StartAgain
+Source: "..\build\windows\x64\runner\Release\opendeck\*"; DestDir: "{userappdata}\dev.hubdeck.app\plugins"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: hubdeck; Check: not StartAgain
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM satr-opendeck.exe"; Flags: runhidden; RunOnceId: "opendeck"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{userappdata}\opendeck\plugins\pl.wnryba.satr.sdPlugin"
+Type: filesandordirs; Name: "{userappdata}\dev.hubdeck.app\plugins\pl.wnryba.satr.sdPlugin"
 
 [Registry]
 ; The app itself writes that it starts with Windows. This only takes it back when the app is removed.
@@ -65,6 +68,11 @@ Filename: "{app}\satr.exe"; Flags: nowait skipifnotsilent; Check: StartAgain
 function HasOpenDeck: Boolean;
 begin
   Result := DirExists(ExpandConstant('{userappdata}\opendeck'));
+end;
+
+function HasHubDeck: Boolean;
+begin
+  Result := DirExists(ExpandConstant('{userappdata}\dev.hubdeck.app'));
 end;
 
 function StartAgain: Boolean;

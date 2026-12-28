@@ -5,10 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'api.dart';
+import 'deck_plugin.dart';
 import 'device.dart';
 import 'games.dart';
 import 'notices.dart';
-import 'opendeck.dart';
 import 'presence.dart';
 import 'settings.dart';
 import 'settings_page.dart';
@@ -239,7 +239,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await _openShare(window: _games?.game?.window);
   }
 
-  /// From a hotkey, the icon next to the clock, a shortcut or a button of OpenDeck.
+  /// From a hotkey, the icon next to the clock, a shortcut or a button of OpenDeck or HubDeck.
   Future<void> _runCommand(DeviceCommand command) async {
     if (_starting) return;
     if (_share.isActive) return _share.stop();
@@ -274,7 +274,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (news != null && _settings?.tellGames == true) unawaited(showNotice(title: news.title, text: news.text, quiet: true));
   }
 
-  /// Tells the icon next to the clock and the plugin for OpenDeck how things are.
+  /// Tells the icon next to the clock and the plugin for OpenDeck and HubDeck how things are.
   void _updateStatus() {
     if (!isComputer || !mounted) return;
     final state = switch (_share.state) {
@@ -634,7 +634,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             settings: settings,
             games: games,
             sharing: () => _share.isActive,
-            openDeck: OpenDeckPlugin.ofApp(),
+            decks: DeckPlugin.ofApp(),
             streamNotices: _notices ?? true,
             onStreamNotices: (on) {
               _notices = on;

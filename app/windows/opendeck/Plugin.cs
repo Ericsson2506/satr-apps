@@ -1,5 +1,5 @@
-// The plugin for OpenDeck: buttons that start and end the sharing in the SATR app and show how it goes.
-// OpenDeck starts it with the address of a WebSocket, where both talk as in the SDK of Stream Deck.
+// The plugin for OpenDeck and HubDeck: buttons that start and end the sharing in the SATR app and show how it goes.
+// They start it with the address of a WebSocket, where both talk as in the SDK of Stream Deck.
 // With the app it talks through its window, see ../runner/flutter_window.cpp.
 // Compiled by build.ps1 with the compiler that comes with Windows, which knows C# 5.
 using System;
@@ -99,7 +99,7 @@ static class Plugin {
         Socket.ConnectAsync(new Uri("ws://127.0.0.1:" + options["-port"]), CancellationToken.None).Wait();
         Send(new Dictionary<string, object> { { "event", options["-registerEvent"] }, { "uuid", options["-pluginUUID"] } });
         using (new Timer(_ => Update(), null, 300, 300)) {
-            // OpenDeck closes the connection when it ends, or just disappears.
+            // The program closes the connection when it ends, or just disappears.
             try { Listen(); } catch (AggregateException) { }
         }
         return 0;
@@ -130,7 +130,7 @@ static class Plugin {
         lock (Actions) {
             if (name == "willDisappear") Actions.Remove(context);
             if (name == "willAppear") Actions[context] = action;
-            // OpenDeck may draw the button again from the start.
+            // The program may draw the button again from the start.
             if (name == "willAppear" || name == "willDisappear") Shown.Remove(context);
         }
         if (name == "keyDown") {

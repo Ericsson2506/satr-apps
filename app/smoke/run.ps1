@@ -352,8 +352,8 @@ if ((Get-Count 'POST /api/streams') -ne $started + 2 -or !(Wait-Request 'DELETE 
 Invoke-TrayMenu 3 3 'menu-idle'
 if (!$process.WaitForExit(20000)) { throw 'FAILED: the app did not close' }
 
-# With OpenDeck on the computer, the settings offer the buttons.
-New-Item -ItemType Directory -Force "$env:APPDATA\opendeck" | Out-Null
+# With OpenDeck and HubDeck on the computer, the settings offer the buttons.
+New-Item -ItemType Directory -Force "$env:APPDATA\opendeck", "$env:APPDATA\dev.hubdeck.app" | Out-Null
 
 # Started by Windows, it stays hidden. Nobody sees the game before the person agrees.
 Set-Content "$settings\shared_preferences.json" '{"flutter.token":"key","flutter.startsWithWindows":true,"flutter.seenVersion":"99.0.0"}' -Encoding ascii

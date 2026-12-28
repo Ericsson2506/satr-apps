@@ -5,8 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'device.dart';
+import 'deck_plugin.dart';
 import 'games.dart';
-import 'opendeck.dart';
 import 'settings.dart';
 
 /// The settings of the app on a computer. Each change counts at once.
@@ -16,7 +16,7 @@ class SettingsPage extends StatefulWidget {
     required this.settings,
     required this.games,
     required this.sharing,
-    required this.openDeck,
+    required this.decks,
     required this.streamNotices,
     required this.onStreamNotices,
   });
@@ -25,7 +25,7 @@ class SettingsPage extends StatefulWidget {
 
   /// Whether something is shared now.
   final bool Function() sharing;
-  final OpenDeckPlugin openDeck;
+  final List<DeckPlugin> decks;
   final bool streamNotices;
   final ValueChanged<bool> onStreamNotices;
 
@@ -38,8 +38,8 @@ class _SettingsPageState extends State<SettingsPage> {
   bool? _starts;
   bool _graphicsRefused = false;
 
-  /// Whether OpenDeck has the buttons. Null without OpenDeck, and then nothing here mentions it.
-  bool? _deckInstalled;
+  /// The programs on this computer that can have the buttons, and whether they have them.
+  Map<DeckPlugin, bool> _decks = {};
   bool _deckBusy = false;
 
   AppSettings get _settings => widget.settings;
@@ -52,7 +52,7 @@ class _SettingsPageState extends State<SettingsPage> {
         if (mounted) setState(() => _starts = starts);
       }),
     );
-    unawaited(_lookAtDeck());
+    unawaited(_lookAtDecks());
   }
 
   Future<void> _setStarts(bool on) async {
@@ -61,20 +61,23 @@ class _SettingsPageState extends State<SettingsPage> {
     if (mounted) setState(() => _starts = starts);
   }
 
-  Future<void> _lookAtDeck() async {
-    final installed = await widget.openDeck.isPossible() ? await widget.openDeck.isInstalled() : null;
-    if (mounted) setState(() => _deckInstalled = installed);
+  Future<void> _lookAtDecks() async {
+    final installed = {
+      for (final deck in widget.decks)
+        if (await deck.isPossible()) deck: await deck.isInstalled(),
+    };
+    if (mounted) setState(() => _decks = installed);
   }
 
-  Future<void> _changeDeck({required bool install}) async {
+  Future<void> _changeDeck(DeckPlugin deck, {required bool install}) async {
     setState(() => _deckBusy = true);
-    var message = 'Uruchom OpenDeck ponownie, żeby ${install ? 'zobaczyć przyciski SATR' : 'zniknęły przyciski SATR'}.';
+    var message = 'Uruchom ${deck.program} ponownie, żeby ${install ? 'zobaczyć przyciski SATR' : 'zniknęły przyciski SATR'}.';
     try {
-      await (install ? widget.openDeck.install() : widget.openDeck.remove());
+      await (install ? deck.install() : deck.remove());
     } on FileSystemException {
-      message = 'Nie udało się. Zamknij OpenDeck i spróbuj ponownie.';
+      message = 'Nie udało się. Zamknij ${deck.program} i spróbuj ponownie.';
     }
-    await _lookAtDeck();
+    await _lookAtDecks();
     if (!mounted) return;
     setState(() => _deckBusy = false);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
@@ -157,18 +160,21 @@ class _SettingsPageState extends State<SettingsPage> {
                   const _Hint('Windows może nie pokazywać powiadomień podczas gry na pełnym ekranie.'),
                 ]),
                 _section('Udostępnianie', _sharing()),
-                if (_deckInstalled case final installed?)
-                  _section('OpenDeck', [
-                    ListTile(
-                      title: const Text('Przyciski SATR'),
-                      subtitle: Text(
-                        installed ? 'Zainstalowane. Gdy nie widać ich w OpenDeck, uruchom go ponownie.' : 'Włączają ekran i kamerę, a na czerwono pokazują, że nadajesz.',
+                if (_decks.isNotEmpty)
+                  _section('Przyciski SATR', [
+                    for (final MapEntry(key: deck, value: installed) in _decks.entries)
+                      ListTile(
+                        title: Text(deck.program),
+                        subtitle: Text(
+                          installed
+                              ? 'Zainstalowane. Gdy nie widać przycisków, uruchom ${deck.program} ponownie.'
+                              : 'Włączają ekran i kamerę, a na czerwono pokazują, że nadajesz.',
+                        ),
+                        trailing: OutlinedButton(
+                          onPressed: _deckBusy ? null : () => _changeDeck(deck, install: !installed),
+                          child: Text(installed ? 'Usuń' : 'Zainstaluj'),
+                        ),
                       ),
-                      trailing: OutlinedButton(
-                        onPressed: _deckBusy ? null : () => _changeDeck(install: !installed),
-                        child: Text(installed ? 'Usuń' : 'Zainstaluj'),
-                      ),
-                    ),
                   ]),
               ],
             ),

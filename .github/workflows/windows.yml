@@ -36,7 +36,7 @@ jobs:
         if: steps.webrtc.outputs.cache-hit != 'true'
         run: .\windows\webrtc\build.ps1
 
-      - name: Build the plugin for OpenDeck
+      - name: Build the plugin for OpenDeck and HubDeck
         run: .\windows\opendeck\build.ps1
 
       - name: Build the app for the test
@@ -89,26 +89,29 @@ jobs:
         timeout-minutes: 5
         run: |
           $setup = Get-Item build\satr-*-setup.exe
-          $deck = "$env:APPDATA\opendeck"
-          # Without OpenDeck the buttons go nowhere, even when asked for.
-          Remove-Item -Recurse -Force $deck -ErrorAction SilentlyContinue
-          Start-Process $setup.FullName '/VERYSILENT /SUPPRESSMSGBOXES /TASKS=opendeck' -Wait
-          if (Test-Path $deck) { throw 'The installer made a folder for OpenDeck' }
-          New-Item -ItemType Directory $deck | Out-Null
-          Start-Process $setup.FullName '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
-          $manifest = "$deck\plugins\pl.wnryba.satr.sdPlugin\manifest.json"
-          if (Test-Path $manifest) { throw 'The buttons were added without a question' }
-          Start-Process $setup.FullName '/VERYSILENT /SUPPRESSMSGBOXES /TASKS=opendeck' -Wait
-          if (!(Test-Path $manifest)) { throw 'The installer did not add the buttons' }
+          $decks = "$env:APPDATA\opendeck", "$env:APPDATA\dev.hubdeck.app"
+          $manifests = $decks | ForEach-Object { "$_\plugins\pl.wnryba.satr.sdPlugin\manifest.json" }
+          $quiet = '/VERYSILENT /SUPPRESSMSGBOXES'
+          # Without OpenDeck and HubDeck the buttons go nowhere, even when asked for.
+          Remove-Item -Recurse -Force $decks -ErrorAction SilentlyContinue
+          Start-Process $setup.FullName "$quiet /TASKS=opendeck,hubdeck" -Wait
+          if ((Test-Path $decks) -contains $true) { throw 'The installer made a folder for a program that is not here' }
+          New-Item -ItemType Directory $decks | Out-Null
+          Start-Process $setup.FullName $quiet -Wait
+          if ((Test-Path $manifests) -contains $true) { throw 'The buttons were added without a question' }
+          Start-Process $setup.FullName "$quiet /TASKS=hubdeck" -Wait
+          if ("$(Test-Path $manifests)" -ne 'False True') { throw 'The buttons are not only in HubDeck' }
+          Start-Process $setup.FullName "$quiet /TASKS=opendeck" -Wait
+          if ((Test-Path $manifests) -contains $false) { throw 'The installer did not add the buttons' }
           # As if they came from an older version.
-          Set-Content $manifest '{}'
+          Set-Content $manifests '{}'
           $folder = "$env:LOCALAPPDATA\Programs\SATR"
           Get-ChildItem $folder | Format-Table Name, Length
           foreach ($file in 'satr.exe', 'opendeck\pl.wnryba.satr.sdPlugin\satr-opendeck.exe', 'libwebrtc.dll', 'msvcp140.dll', 'vcruntime140_1.dll') { if (!(Test-Path "$folder\$file")) { throw "$file is missing" } }
           if ((Get-FileHash "$folder\libwebrtc.dll").Hash -ne (Get-FileHash windows\webrtc\out\libwebrtc.dll).Hash) { throw 'The installer has another libwebrtc.dll' }
           $app = Start-Process "$folder\satr.exe" -PassThru
           Start-Sleep 6
-          if ((Get-Content $manifest -Raw) -notmatch 'satr-opendeck') { throw 'The app did not update the buttons' }
+          foreach ($manifest in $manifests) { if ((Get-Content $manifest -Raw) -notmatch 'satr-opendeck') { throw 'The app did not update the buttons' } }
           if ($app.HasExited) { throw "The installed app closed with code $($app.ExitCode)" }
           # An update over the running app, the way the app starts it.
           # Not -Wait: that would wait for the app the installer starts too.
@@ -122,7 +125,7 @@ jobs:
           Start-Process "$folder\unins000.exe" '/VERYSILENT' -Wait
           Start-Sleep 3
           if (Test-Path "$folder\satr.exe") { throw 'The app was not removed' }
-          if (Test-Path (Split-Path $manifest)) { throw 'The buttons were not removed' }
+          if ((Test-Path (Split-Path $manifests)) -contains $true) { throw 'The buttons were not removed' }
           if ((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).SATR) { throw 'Windows would still start the removed app' }
       # A single file is published as it is, without a zip around it.
       - uses: actions/upload-artifact@v7

@@ -6,10 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'deck_plugin.dart';
 import 'device.dart';
 import 'home_page.dart';
 import 'login_page.dart';
-import 'opendeck.dart';
 import 'stream_window.dart';
 import 'theme.dart';
 import 'whats_new.dart';
@@ -34,7 +34,11 @@ Future<void> main(List<String> arguments) async {
       ),
     );
   }
-  if (isComputer) unawaited(OpenDeckPlugin.ofApp().update());
+  if (isComputer) {
+    for (final deck in DeckPlugin.ofApp()) {
+      unawaited(deck.update());
+    }
+  }
   await prepareNews(preferences, signedIn: token != null);
   runApp(
     SatrApp(

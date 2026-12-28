@@ -60,9 +60,9 @@ Na Windowsie udostępnianie ekranu zaczyna i kończy skrót klawiszowy z ustawie
 
 `--share-camera` robi to samo z kamerą. Aplikacja używa ostatnio wybranego ekranu, kamery, jakości i serwera.
 
-### OpenDeck
+### OpenDeck i HubDeck
 
-Wtyczka do [OpenDeck](https://github.com/nekename/OpenDeck) ma przyciski **Ekran**, **Kamera** i **Online**. Pierwsze dwa są czerwone, gdy nadajesz, a trzeci pokazuje liczbę osób i streamów. Dodasz je w instalatorze aplikacji albo później w **Konto → Ustawienia aplikacji → OpenDeck**, a potem uruchom OpenDeck ponownie. Obie opcje widać tylko na komputerze, który ma OpenDeck. Przyciski aktualizują się razem z aplikacją.
+Wtyczka do [OpenDeck](https://github.com/nekename/OpenDeck) i [HubDeck](https://github.com/Przemotar/hubdeck) ma przyciski **Ekran**, **Kamera** i **Online**. Pierwsze dwa są czerwone, gdy nadajesz, a trzeci pokazuje liczbę osób i streamów. Dodasz je w instalatorze aplikacji albo później w **Konto → Ustawienia aplikacji → Przyciski SATR**, a potem uruchom OpenDeck albo HubDeck ponownie. Opcje widać tylko na komputerze, który ma jeden z tych programów. Przyciski aktualizują się razem z aplikacją.
 
 ## Wybór serwera
 

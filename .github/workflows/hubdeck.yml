@@ -1,0 +1,69 @@
+# Tries the buttons in the real HubDeck. Run by hand, because it needs a program of someone else.
+name: HubDeck
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of HubDeck
+        default: 1.0.1
+
+permissions:
+  contents: read
+
+jobs:
+  buttons:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+      - run: .\windows\opendeck\build.ps1
+      - name: Install HubDeck
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          Invoke-WebRequest "https://github.com/Przemotar/hubdeck/releases/download/v$env:VERSION/HubDeck-windows-x64-setup.exe" -OutFile "$env:RUNNER_TEMP\hubdeck-setup.exe"
+          Start-Process "$env:RUNNER_TEMP\hubdeck-setup.exe" '/S' -Wait
+          $program = Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles -Recurse -Depth 3 -Filter hubdeck.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$program) { throw 'HubDeck was not installed' }
+          "HUBDECK=$($program.FullName)" >> $env:GITHUB_ENV
+      - name: Find the buttons where the app and the installer put them
+        run: |
+          $data = "$env:APPDATA\dev.hubdeck.app"
+          Start-Process $env:HUBDECK
+          Start-Sleep 12
+          Get-Process hubdeck | Stop-Process -Force
+          Start-Sleep 2
+          if (!(Test-Path $data)) { throw 'HubDeck keeps its files somewhere else' }
+          New-Item -ItemType Directory -Force "$data\plugins" | Out-Null
+          Copy-Item -Recurse windows\opendeck\out\pl.wnryba.satr.sdPlugin "$data\plugins"
+          Start-Process $env:HUBDECK
+          Start-Sleep 12
+          $plugin = Get-Process satr-opendeck -ErrorAction SilentlyContinue
+          Get-Process hubdeck | Stop-Process -Force
+          if (!$plugin -or !$plugin.Path.StartsWith($data)) { throw 'HubDeck did not start the buttons' }
+          Start-Sleep 3
+          if (Get-Process satr-opendeck -ErrorAction SilentlyContinue) { throw 'The buttons stayed open without HubDeck' }
+      - name: Put a button on a key and press it
+        run: |
+          # Stands in for the app: writes down how the button started it.
+          $env:SATR_MARK = "$env:RUNNER_TEMP\satr.txt"
+          $app = "$env:LOCALAPPDATA\Programs\SATR"
+          New-Item -ItemType Directory -Force $app, "$env:RUNNER_TEMP\tools", "$env:RUNNER_TEMP\deck\plugins" | Out-Null
+          Set-Content "$env:RUNNER_TEMP\satr.cs" 'class P { static void Main(string[] a) { System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("SATR_MARK"), string.Join(" ", a)); } }'
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$app\satr.exe" "$env:RUNNER_TEMP\satr.cs"
+          npm install --silent --prefix "$env:RUNNER_TEMP\tools" playwright-core
+          Copy-Item smoke\hubdeck.js "$env:RUNNER_TEMP\tools"
+          Copy-Item -Recurse windows\opendeck\out\pl.wnryba.satr.sdPlugin "$env:RUNNER_TEMP\deck\plugins"
+          $env:HUBDECK_AUTOMATION = "$env:RUNNER_TEMP\deck"
+          $env:HUBDECK_CDP_PORT = '9470'
+          Start-Process $env:HUBDECK
+          node "$env:RUNNER_TEMP\tools\hubdeck.js" $env:HUBDECK_AUTOMATION 9470
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $started = Get-Content $env:SATR_MARK -ErrorAction SilentlyContinue
+          if ($started -ne '--share --hidden') { throw "The button started the app with: $started" }
+      - if: always()
+        run: Get-ChildItem "$env:RUNNER_TEMP\deck\logs", "$env:LOCALAPPDATA\dev.hubdeck.app\logs" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "== $($_.FullName)"; Get-Content $_.FullName -Tail 60 }

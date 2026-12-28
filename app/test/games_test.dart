@@ -8,9 +8,9 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:satr/api.dart';
 import 'package:satr/device.dart';
+import 'package:satr/deck_plugin.dart';
 import 'package:satr/games.dart';
 import 'package:satr/notices.dart';
-import 'package:satr/opendeck.dart';
 import 'package:satr/settings.dart';
 import 'package:satr/settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -89,10 +89,10 @@ void main() {
     final source = await Directory('${folder.path}/app/pl.wnryba.satr.sdPlugin/icons').create(recursive: true);
     final manifest = await File('${source.parent.path}/manifest.json').writeAsString('1');
     await File('${source.path}/screen.png').writeAsString('icon');
-    final deck = OpenDeckPlugin(source: source.parent, openDeck: Directory('${folder.path}/opendeck'));
+    final deck = DeckPlugin(program: 'OpenDeck', source: source.parent, data: Directory('${folder.path}/opendeck'));
     expect(await deck.isPossible(), isFalse);
 
-    await deck.openDeck.create();
+    await deck.data.create();
     expect(await deck.isPossible(), isTrue);
     await deck.update();
     expect(await deck.isInstalled(), isFalse);
@@ -134,7 +134,8 @@ void main() {
         _ => null,
       };
     });
-    final deck = OpenDeckPlugin(source: Directory('/none'), openDeck: Directory('/none'));
+    final here = Directory.systemTemp;
+    final decks = [DeckPlugin(program: 'OpenDeck', source: here, data: Directory('/none')), DeckPlugin(program: 'HubDeck', source: here, data: here)];
     final settings = (await tester.runAsync(AppSettings.load))!;
     // Only the first start makes the app start with Windows.
     await tester.runAsync(AppSettings.load);
@@ -147,7 +148,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        home: SettingsPage(settings: settings, games: games, sharing: () => false, openDeck: deck, streamNotices: true, onStreamNotices: (_) {}),
+        home: SettingsPage(settings: settings, games: games, sharing: () => false, decks: decks, streamNotices: true, onStreamNotices: (_) {}),
       ),
     );
     await tester.pumpAndSettle();
