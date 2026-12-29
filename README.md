@@ -42,6 +42,10 @@ Aplikacje dają znać, gdy ktoś zaczyna lub kończy stream. Wyłącza się je w
 - **Android** czeka na streamy także przy zamkniętej aplikacji i po ponownym uruchomieniu telefonu. Wymaga strony w wersji 1.9.0 lub nowszej. Bez usług Google telefon musi mieć stałe, ciche powiadomienie, które można ukryć w ustawieniach Androida (kategoria „Czekanie na streamy”).
 - **Windows** powiadamia, dopóki SATR działa przy zegarze, i uruchamia się razem z systemem. W ustawieniach aplikacji można to wyłączyć, a włączyć powiadomienia o grach innych osób.
 
+## Logi
+
+Gdy coś nie działa, w menu konta wybierz **Pobierz logi**. Plik trafia do pobranych, a adresy i klucze są z niego usunięte. Telefon potrzebuje Androida 10 lub nowszego.
+
 ## Gry
 
 Aplikacja Windows rozpoznaje gry ze Steam, Epic Games i GOG oraz kilkadziesiąt innych znanych tytułów, a przy osobie na liście online pokazuje nazwę gry. Wymaga strony w wersji 1.17.0 lub nowszej.

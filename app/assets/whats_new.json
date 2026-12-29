@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.13.0",
+    "news": [
+      { "text": "W menu konta jest przycisk „Pobierz logi”. Zapisuje w pobranych plikach plik, który pomaga znaleźć przyczynę problemów. Adresy i klucze są z niego usunięte.", "on": ["android", "windows"] },
+      { "text": "Gdy jedna droga do serwera streamów nie działa, aplikacja szybciej próbuje następnej, więc stream włącza się wcześniej.", "on": ["android", "windows", "webos"] }
+    ]
+  },
+  {
     "version": "0.12.0",
     "news": [
       { "text": "Lista osób online pokazuje, w co kto gra, a czerwona kropka, kto streamuje. Potrzebna jest strona w wersji 1.17.0.", "on": ["android", "windows"] },
